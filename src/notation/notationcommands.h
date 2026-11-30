@@ -1061,6 +1061,22 @@ struct AddNoteB_ToInsertChordCommand {
     cprop_decl redirect = AddNoteCommand(NoteName::B, NoteAddingMode::InsertChord);
 };
 
+// drum note commands
+struct AddDrumNoteCommand {
+    cprop_decl id = Command("command://notation/add-drum-note");
+    cprop_decl title = MnemonicString("action", "Add drum note");
+    cprop_decl description = TranslatableString("action", "Add drum note");
+    cprop_decl availabilities = Availability::API;
+
+    int pitch = 0;
+    NoteAddingMode mode = NoteAddingMode::NextChord;
+
+    cprop_decl input = FieldsScheme {
+        Field{ "pitch", &AddDrumNoteCommand::pitch, "Drum pitch (e.g. 35, 36, 37, 38, 39, 40, 41)", 0, 127 },
+        Field{ "mode", &AddDrumNoteCommand::mode, "Adding mode" },
+    };
+};
+
 // accidental commands
 struct ToggleAccidentalCommand {
     cprop_decl id = Command("command://notation/toggle-accidental");
@@ -2621,14 +2637,14 @@ struct ToggleStaccatoCommand {
 inline static const muse::rcommand::Command VOICE_ASSIGNMENT_ALL_IN_INSTR_COMMAND("command://notation/voice-assignment-all-in-instrument");
 inline static const muse::rcommand::Command VOICE_ASSIGNMENT_ALL_IN_STAFF_COMMAND("command://notation/voice-assignment-all-in-staff");
 
-//inline static const muse::rcommand::Command FLIP_COMMAND("command://notation/flip");
-
-//inline static const muse::rcommand::Command ADD_NOTE_COMMAND("command://notation/add-note"); // with params
-inline static const muse::rcommand::Command ADD_DRUM_NOTE_COMMAND("command://notation/add-drum-note"); // with params
-
 // add commands
 
-inline static const muse::rcommand::Command ADD_FRETBOARD_DIAGRAM_COMMAND("command://notation/add-fretboard-diagram");
+struct AddFretboardDiagramCommand {
+    cprop_decl id = Command("command://notation/add-fretboard-diagram");
+    cprop_decl title = MnemonicString("action", "Add &fretboard diagram");
+    cprop_decl description = TranslatableString("action", "Add fretboard diagram");
+    cprop_decl availabilities = Availability::All;
+};
 
 struct AddOttavaCommand {
     cprop_decl id = Command("command://notation/add-ottava");
@@ -2659,21 +2675,122 @@ struct AddOttava8vbCommand {
     cprop_decl redirect = AddOttavaCommand(OttavaType::OTTAVA_8VB);
 };
 
-inline static const muse::rcommand::Command ADD_DYNAMIC_COMMAND("command://notation/add-dynamic");
-inline static const muse::rcommand::Command ADD_HAIRPIN_COMMAND("command://notation/add-hairpin");
-inline static const muse::rcommand::Command ADD_HAIRPIN_REVERSE_COMMAND("command://notation/add-hairpin-reverse");
-inline static const muse::rcommand::Command INCREASE_DYNAMIC_COMMAND("command://notation/increase-dynamic");
-inline static const muse::rcommand::Command DECREASE_DYNAMIC_COMMAND("command://notation/decrease-dynamic");
-inline static const muse::rcommand::Command ADD_NOTELINE_COMMAND("command://notation/add-noteline");
+struct AddDynamicCommand {
+    cprop_decl id = Command("command://notation/add-dynamic");
+    cprop_decl title = MnemonicString("action", "&Dynamic");
+    cprop_decl description = TranslatableString("action", "Add dynamic");
+    cprop_decl availabilities = Availability::UI; // show popup with dynamic options
+};
 
-inline static const muse::rcommand::Command ADD_IMAGE_COMMAND("command://notation/add-image");
+struct AddHairpinCommand {
+    cprop_decl id = Command("command://notation/add-hairpin");
+    cprop_decl title = MnemonicString("action", "Add hairpin");
+    cprop_decl description = TranslatableString("action", "Add hairpin");
+    cprop_decl availabilities = Availability::API;
 
-inline static const muse::rcommand::Command ADD_UP_BOW_COMMAND("command://notation/add-up-bow");
-inline static const muse::rcommand::Command ADD_DOWN_BOW_COMMAND("command://notation/add-down-bow");
+    HairpinType type = HairpinType::CRESC_HAIRPIN;
+
+    cprop_decl input = FieldsScheme {
+        Field{ "type", &AddHairpinCommand::type, "Hairpin type" },
+    };
+};
+
+struct AddHairpinCrescendoCommand {
+    cprop_decl id = Command("command://notation/add-hairpin/crescendo");
+    cprop_decl title = MnemonicString("action", "&Crescendo");
+    cprop_decl description = TranslatableString("action", "Add hairpin: crescendo");
+    cprop_decl availabilities = Availability::UI;
+    cprop_decl redirect = AddHairpinCommand(HairpinType::CRESC_HAIRPIN);
+};
+
+struct AddHairpinDiminuendoCommand {
+    cprop_decl id = Command("command://notation/add-hairpin/diminuendo");
+    cprop_decl title = MnemonicString("action", "&Diminuendo");
+    cprop_decl description = TranslatableString("action", "Add hairpin: diminuendo");
+    cprop_decl availabilities = Availability::UI;
+    cprop_decl redirect = AddHairpinCommand(HairpinType::DIM_HAIRPIN);
+};
+
+struct ChangeDynamicCommand {
+    cprop_decl id = Command("command://notation/change-dynamic");
+    cprop_decl title = MnemonicString("action", "Change dynamics");
+    cprop_decl description = TranslatableString("action", "Change selected dynamics");
+    cprop_decl availabilities = Availability::API;
+
+    int delta = 1;
+
+    cprop_decl input = FieldsScheme {
+        Field{ "delta", &ChangeDynamicCommand::delta, "Delta (+1 increase, -1 decrease)" },
+    };
+};
+
+struct IncreaseDynamicCommand {
+    cprop_decl id = Command("command://notation/change-dynamic/increase");
+    cprop_decl title = MnemonicString("action", "Increase dynamics");
+    cprop_decl description = TranslatableString("action", "Increase selected dynamics");
+    cprop_decl availabilities = Availability::UI;
+    cprop_decl redirect = ChangeDynamicCommand(1);
+};
+
+struct DecreaseDynamicCommand {
+    cprop_decl id = Command("command://notation/change-dynamic/decrease");
+    cprop_decl title = MnemonicString("action", "Decrease dynamics");
+    cprop_decl description = TranslatableString("action", "Decrease selected dynamics");
+    cprop_decl availabilities = Availability::UI;
+    cprop_decl redirect = ChangeDynamicCommand(-1);
+};
+
+struct AddNoteLineCommand {
+    cprop_decl id = Command("command://notation/add-noteline");
+    cprop_decl title = MnemonicString("action", "&Note-anchored line");
+    cprop_decl description = TranslatableString("action", "Add note-anchored line");
+    cprop_decl availabilities = Availability::All;
+};
+
+struct AddImageCommand {
+    cprop_decl id = Command("command://notation/add-image");
+    cprop_decl title = MnemonicString("action", "Image");
+    cprop_decl description = TranslatableString("action", "Add image");
+    cprop_decl availabilities = Availability::All;
+};
+
+struct ToggleBowCommand {
+    cprop_decl id = Command("command://notation/toggle-bow");
+    cprop_decl title = MnemonicString("action", "Toggle bow");
+    cprop_decl description = TranslatableString("action", "Toggle bowing");
+    cprop_decl availabilities = Availability::API;
+
+    BowType type = BowType::UP;
+
+    cprop_decl input = FieldsScheme {
+        Field{ "type", &ToggleBowCommand::type, "Bow type" },
+    };
+};
+
+struct ToggleUpBowCommand {
+    cprop_decl id = Command("command://notation/toggle-bow/up");
+    cprop_decl title = MnemonicString("action", "Toggle up bow");
+    cprop_decl description = TranslatableString("action", "Add bowing: up bow");
+    cprop_decl availabilities = Availability::UI;
+    cprop_decl redirect = ToggleBowCommand(BowType::UP);
+};
+
+struct ToggleDownBowCommand {
+    cprop_decl id = Command("command://notation/toggle-bow/down");
+    cprop_decl title = MnemonicString("action", "Toggle down bow");
+    cprop_decl description = TranslatableString("action", "Add bowing: down bow");
+    cprop_decl availabilities = Availability::UI;
+    cprop_decl redirect = ToggleBowCommand(BowType::DOWN);
+};
 
 // add text commands
 
-inline static const muse::rcommand::Command ADD_FIGURED_BASS_COMMAND("command://notation/add-figured-bass");
+struct AddFiguredBassCommand {
+    cprop_decl id = Command("command://notation/add-figured-bass");
+    cprop_decl title = MnemonicString("action", "Figured &bass");
+    cprop_decl description = TranslatableString("action", "Add text: figured bass");
+    cprop_decl availabilities = Availability::All;
+};
 
 // add brackets commands
 inline static const muse::rcommand::Command ADD_BRACKETS_COMMAND("command://notation/add-brackets");
@@ -2713,7 +2830,12 @@ struct AddClefBassCommand {
     cprop_decl redirect = AddClefCommand(ClefType::F);
 };
 
-inline static const muse::rcommand::Command ADD_FULL_MEASURE_REST_COMMAND("command://notation/add-full-measure-rest");
+struct AddFullMeasureRestCommand {
+    cprop_decl id = Command("command://notation/add-full-measure-rest");
+    cprop_decl title = MnemonicString("action", "Full measure rest");
+    cprop_decl description = TranslatableString("action", "Insert full measure rest");
+    cprop_decl availabilities = Availability::All;
+};
 
 inline static const muse::rcommand::Command EDIT_ELEMENT_COMMAND("command://notation/edit-element");
 
@@ -2737,7 +2859,13 @@ inline static const muse::rcommand::Command PITCH_UP_DIATONIC_ALTERATIONS_COMMAN
 inline static const muse::rcommand::Command PITCH_DOWN_DIATONIC_ALTERATIONS_COMMAND("command://notation/pitch-down-diatonic-alterations");
 
 // properties commands
-inline static const muse::rcommand::Command TOGGLE_VISIBLE_COMMAND("command://notation/toggle-visible");
+
+struct ToggleVisibleCommand {
+    cprop_decl id = Command("command://notation/toggle-visible");
+    cprop_decl title = MnemonicString("action", "Toggle visibility of elements");
+    cprop_decl description = TranslatableString("action", "Toggle visibility of elements");
+    cprop_decl availabilities = Availability::All;
+};
 
 // snap commands
 
@@ -2779,8 +2907,19 @@ struct ToggleSnapToNextCommand {
 // layout commands: measure
 inline static const muse::rcommand::Command MOVE_MEASURE_TO_PREV_SYSTEM_COMMAND("command://notation/move-measure-to-prev-system");
 inline static const muse::rcommand::Command MOVE_MEASURE_TO_NEXT_SYSTEM_COMMAND("command://notation/move-measure-to-next-system");
-inline static const muse::rcommand::Command SPLIT_MEASURE_COMMAND("command://notation/split-measure");
-inline static const muse::rcommand::Command JOIN_MEASURES_COMMAND("command://notation/join-measures");
+struct SplitMeasureCommand {
+    cprop_decl id = Command("command://notation/split-measure");
+    cprop_decl title = MnemonicString("action", "&Split measure before selected note/rest");
+    cprop_decl description = TranslatableString("action", "Split measure before selected note/rest");
+    cprop_decl availabilities = Availability::All;
+};
+
+struct JoinMeasuresCommand {
+    cprop_decl id = Command("command://notation/join-measures");
+    cprop_decl title = MnemonicString("action", "&Join selected measures");
+    cprop_decl description = TranslatableString("action", "Join selected measures");
+    cprop_decl availabilities = Availability::All;
+};
 
 // layout commands: section
 inline static const muse::rcommand::Command TOGGLE_SECTION_BREAK_COMMAND("command://notation/toggle-section-break");
@@ -2803,9 +2942,42 @@ inline static const muse::rcommand::Command MAKE_INTO_PAGE_COMMAND("command://no
 inline static const muse::rcommand::Command TOGGLE_SCORE_LOCK_COMMAND("command://notation/toggle-score-lock");
 
 // layout commands: stretch
-inline static const muse::rcommand::Command STRETCH_DECREASE_COMMAND("command://notation/stretch-decrease");
-inline static const muse::rcommand::Command STRETCH_INCREASE_COMMAND("command://notation/stretch-increase");
-inline static const muse::rcommand::Command STRETCH_RESET_COMMAND("command://notation/stretch-reset");
+
+struct ChangeStretchCommand {
+    cprop_decl id = Command("command://notation/change-stretch");
+    cprop_decl title = MnemonicString("action", "Change layout stretch");
+    cprop_decl description = TranslatableString("action", "Change layout stretch");
+    cprop_decl availabilities = Availability::API;
+
+    double value = 0.1;
+
+    cprop_decl input = FieldsScheme {
+        Field{ "value", &ChangeStretchCommand::value, "Stretch delta" },
+    };
+};
+
+struct IncreaseStretchCommand {
+    cprop_decl id = Command("command://notation/change-stretch/increase");
+    cprop_decl title = MnemonicString("action", "&Increase layout stretch");
+    cprop_decl description = TranslatableString("action", "Increase layout stretch");
+    cprop_decl availabilities = Availability::UI;
+    cprop_decl redirect = ChangeStretchCommand(0.1);
+};
+
+struct DecreaseStretchCommand {
+    cprop_decl id = Command("command://notation/change-stretch/decrease");
+    cprop_decl title = MnemonicString("action", "&Decrease layout stretch");
+    cprop_decl description = TranslatableString("action", "Decrease layout stretch");
+    cprop_decl availabilities = Availability::UI;
+    cprop_decl redirect = ChangeStretchCommand(-0.1);
+};
+
+struct ResetStretchCommand {
+    cprop_decl id = Command("command://notation/stretch-reset");
+    cprop_decl title = MnemonicString("action", "&Reset layout stretch");
+    cprop_decl description = TranslatableString("action", "Reset layout stretch");
+    cprop_decl availabilities = Availability::All;
+};
 
 // open properties
 
@@ -2903,17 +3075,67 @@ struct SaveStyleCommand {
     cprop_decl availabilities = Availability::All;
 };
 
-inline static const muse::rcommand::Command OPEN_EDIT_STYLE_COMMAND("command://notation/open-edit-style");
-inline static const muse::rcommand::Command TOGGLE_CONCERT_PITCH_COMMAND("command://notation/toggle-concert-pitch");
+struct OpenEditStyleCommand {
+    cprop_decl id = Command("command://notation/open-edit-style");
+    cprop_decl title = MnemonicString("action", "&Style…");
+    cprop_decl description = TranslatableString("action", "Format style");
+    cprop_decl availabilities = Availability::UI;
+
+    std::string pageCode;
+    std::string subPageCode;
+
+    cprop_decl input = FieldsScheme {
+        Field{ "page_code", &OpenEditStyleCommand::pageCode, "Page code", Presence::Optional },
+        Field{ "sub_page_code", &OpenEditStyleCommand::subPageCode, "Sub page code", Presence::Optional },
+    };
+};
+
+struct ToggleConcertPitchCommand {
+    cprop_decl id = Command("command://notation/toggle-concert-pitch");
+    cprop_decl title = MnemonicString("action", "Concert pitch");
+    cprop_decl description = TranslatableString("action", "Toggle concert pitch");
+    cprop_decl decoration = Decoration(muse::ui::IconCode::Code::TUNING_FORK, Checkable::Yes);
+    cprop_decl availabilities = Availability::All;
+};
 
 // reset commands
-inline static const muse::rcommand::Command RESET_TEXT_STYLE_OVERRIDES_COMMAND("command://notation/reset-text-style-overrides");
-inline static const muse::rcommand::Command RESET_BEAMS_COMMAND("command://notation/reset-beams");
-inline static const muse::rcommand::Command RESET_SHAPES_AND_POSITIONS_COMMAND("command://notation/reset-shapes-and-positions");
-inline static const muse::rcommand::Command RESET_TO_DEFAULT_LAYOUT_COMMAND("command://notation/reset-to-default-layout");
+
+struct ResetTextStyleOverridesCommand {
+    cprop_decl id = Command("command://notation/reset-text-style-overrides");
+    cprop_decl title = MnemonicString("action", "Reset &text style overrides");
+    cprop_decl description = TranslatableString("action", "Reset all text style overrides to default");
+    cprop_decl availabilities = Availability::All;
+};
+
+struct ResetBeamsCommand {
+    cprop_decl id = Command("command://notation/reset-beams");
+    cprop_decl title = MnemonicString("action", "Reset &beams");
+    cprop_decl description = TranslatableString("action", "Reset beams to default grouping");
+    cprop_decl availabilities = Availability::All;
+};
+
+struct ResetShapesAndPositionsCommand {
+    cprop_decl id = Command("command://notation/reset-shapes-and-positions");
+    cprop_decl title = MnemonicString("action", "Reset s&hapes and positions");
+    cprop_decl description = TranslatableString("action", "Reset shapes and positions");
+    cprop_decl availabilities = Availability::All;
+};
+
+struct ResetToDefaultLayoutCommand {
+    cprop_decl id = Command("command://notation/reset-to-default-layout");
+    cprop_decl title = MnemonicString("action", "Reset entire score to &default layout");
+    cprop_decl description = TranslatableString("action", "Reset entire score to default layout");
+    cprop_decl availabilities = Availability::All;
+};
 
 // appearance commands
-inline static const muse::rcommand::Command FREEZE_CURRENT_PLACEMENT_COMMAND("command://notation/freeze-current-placement");
+
+struct FreezeCurrentPlacementCommand {
+    cprop_decl id = Command("command://notation/freeze-current-placement");
+    cprop_decl title = MnemonicString("action", "Freeze current placement");
+    cprop_decl description = TranslatableString("action", "Turn off auto-place and freeze the selection’s current position");
+    cprop_decl availabilities = Availability::All;
+};
 
 // show commands
 
@@ -2985,23 +3207,122 @@ struct ShowIrregularCommand {
 };
 
 // staff commands
-inline static const muse::rcommand::Command STAFF_EXPLODE_COMMAND("command://notation/staff-explode");
-inline static const muse::rcommand::Command STAFF_IMPLODE_COMMAND("command://notation/staff-implode");
+
+struct StaffImplodeExplodeCommand {
+    cprop_decl id = Command("command://notation/staff-implode-explode");
+    cprop_decl title = MnemonicString("action", "Implode or explode");
+    cprop_decl description = TranslatableString("action", "Implode or explode the selected staff");
+    cprop_decl availabilities = Availability::API;
+
+    StaffImplodeExplodeMode mode = StaffImplodeExplodeMode::Explode;
+
+    cprop_decl input = FieldsScheme {
+        Field{ "mode", &StaffImplodeExplodeCommand::mode, "Implode or explode" },
+    };
+};
+
+struct StaffExplodeCommand {
+    cprop_decl id = Command("command://notation/staff-implode-explode/explode");
+    cprop_decl title = MnemonicString("action", "&Explode");
+    cprop_decl description = TranslatableString("action", "Explode");
+    cprop_decl availabilities = Availability::UI;
+    cprop_decl redirect = StaffImplodeExplodeCommand(StaffImplodeExplodeMode::Explode);
+};
+
+struct StaffImplodeCommand {
+    cprop_decl id = Command("command://notation/staff-implode-explode/implode");
+    cprop_decl title = MnemonicString("action", "&Implode");
+    cprop_decl description = TranslatableString("action", "Implode");
+    cprop_decl availabilities = Availability::UI;
+    cprop_decl redirect = StaffImplodeExplodeCommand(StaffImplodeExplodeMode::Implode);
+};
 
 // remove commands
 inline static const muse::rcommand::Command REMOVE_SELECTED_RANGE_COMMAND("command://notation/remove-selected-range");
 inline static const muse::rcommand::Command REMOVE_EMPTY_TRAILING_MEASURES_COMMAND("command://notation/remove-empty-trailing-measures");
 
 // slash commands
-inline static const muse::rcommand::Command SLASH_FILL_COMMAND("command://notation/slash-fill");
-inline static const muse::rcommand::Command SLASH_RHYTHM_COMMAND("command://notation/slash-rhythm");
+
+struct SlashFillCommand {
+    cprop_decl id = Command("command://notation/slash-fill");
+    cprop_decl title = MnemonicString("action", "Fill with &slashes");
+    cprop_decl description = TranslatableString("action", "Fill with slashes");
+    cprop_decl availabilities = Availability::All;
+};
+
+struct SlashRhythmCommand {
+    cprop_decl id = Command("command://notation/slash-rhythm");
+    cprop_decl title = MnemonicString("action", "Toggle rhythmic sl&ash notation");
+    cprop_decl description = TranslatableString("action", "Toggle rhythmic slash notation");
+    cprop_decl availabilities = Availability::All;
+};
 
 // spelling commands
-inline static const muse::rcommand::Command PITCH_SPELL_COMMAND("command://notation/pitch-spell");
-inline static const muse::rcommand::Command PITCH_SPELL_SHARPS_COMMAND("command://notation/pitch-spell-sharps");
-inline static const muse::rcommand::Command PITCH_SPELL_FLATS_COMMAND("command://notation/pitch-spell-flats");
-inline static const muse::rcommand::Command ENHARMONIC_SPELL_BOTH_COMMAND("command://notation/enharmonic-spell-both");
-inline static const muse::rcommand::Command ENHARMONIC_SPELL_CURRENT_COMMAND("command://notation/enharmonic-spell-current");
+
+struct OptimizeEnharmonicSpellingCommand {
+    cprop_decl id = Command("command://notation/pitch-spell");
+    cprop_decl title = MnemonicString("action", "&Optimize enharmonic spelling");
+    cprop_decl description = TranslatableString("action", "Optimize enharmonic spelling");
+    cprop_decl availabilities = Availability::All;
+};
+
+struct RespellPitchesCommand {
+    cprop_decl id = Command("command://notation/respell-pitches");
+    cprop_decl title = MnemonicString("action", "Respell pitches");
+    cprop_decl description = TranslatableString("action", "Respell pitches with sharps or flats");
+    cprop_decl availabilities = Availability::API;
+
+    RespellPitchesMode mode = RespellPitchesMode::Sharps;
+
+    cprop_decl input = FieldsScheme {
+        Field{ "mode", &RespellPitchesCommand::mode, "Sharps or flats" },
+    };
+};
+
+struct RespellPitchesSharpsCommand {
+    cprop_decl id = Command("command://notation/respell-pitches/sharps");
+    cprop_decl title = MnemonicString("action", "Respell pitches with &sharps");
+    cprop_decl description = TranslatableString("action", "Respell pitches with sharps");
+    cprop_decl availabilities = Availability::UI;
+    cprop_decl redirect = RespellPitchesCommand(RespellPitchesMode::Sharps);
+};
+
+struct RespellPitchesFlatsCommand {
+    cprop_decl id = Command("command://notation/respell-pitches/flats");
+    cprop_decl title = MnemonicString("action", "Respell pitches with &flats");
+    cprop_decl description = TranslatableString("action", "Respell pitches with flats");
+    cprop_decl availabilities = Availability::UI;
+    cprop_decl redirect = RespellPitchesCommand(RespellPitchesMode::Flats);
+};
+
+struct ChangeEnharmonicSpellingCommand {
+    cprop_decl id = Command("command://notation/enharmonic-spell");
+    cprop_decl title = MnemonicString("action", "Change enharmonic spelling");
+    cprop_decl description = TranslatableString("action", "Change enharmonic spelling");
+    cprop_decl availabilities = Availability::API;
+
+    EnharmonicSpellingMode mode = EnharmonicSpellingMode::Both;
+
+    cprop_decl input = FieldsScheme {
+        Field{ "mode", &ChangeEnharmonicSpellingCommand::mode, "Enharmonic spelling mode" },
+    };
+};
+
+struct ChangeEnharmonicSpellingBothCommand {
+    cprop_decl id = Command("command://notation/enharmonic-spell/both");
+    cprop_decl title = MnemonicString("action", "Change enharmonic spelling (concert and transposed &pitch)");
+    cprop_decl description = TranslatableString("action", "Change enharmonic spelling (concert and transposed pitch)");
+    cprop_decl availabilities = Availability::UI;
+    cprop_decl redirect = ChangeEnharmonicSpellingCommand(EnharmonicSpellingMode::Both);
+};
+
+struct ChangeEnharmonicSpellingCurrentCommand {
+    cprop_decl id = Command("command://notation/enharmonic-spell/current");
+    cprop_decl title = MnemonicString("action", "Change enharmonic spelling (&current pitch mode only)");
+    cprop_decl description = TranslatableString("action", "Change enharmonic spelling (current pitch mode only)");
+    cprop_decl availabilities = Availability::UI;
+    cprop_decl redirect = ChangeEnharmonicSpellingCommand(EnharmonicSpellingMode::Current);
+};
 
 // screen commands
 inline static const muse::rcommand::Command SCREEN_PUT_NOTE_COMMAND("command://notation/screen-put-note"); // with params
@@ -3010,17 +3331,103 @@ inline static const muse::rcommand::Command SCREEN_EDIT_TEXT_COMMAND("command://
 inline static const muse::rcommand::Command SCREEN_EDIT_ELEMENT_COMMAND("command://notation/screen-edit-element"); // with params
 
 // others commands
-inline static const muse::rcommand::Command REGROUP_RHYTHMS_COMMAND("command://notation/regroup-rhythms");
-inline static const muse::rcommand::Command RESEQUENCE_REHEARSAL_MARKS_COMMAND("command://notation/resequence-rehearsal-marks");
-inline static const muse::rcommand::Command UNROLL_REPEATS_COMMAND("command://notation/unroll-repeats");
-inline static const muse::rcommand::Command REPEAT_SELECTION_COMMAND("command://notation/repeat-selection");
-inline static const muse::rcommand::Command TRANSPOSE_UP_COMMAND("command://notation/transpose-up");
-inline static const muse::rcommand::Command TRANSPOSE_DOWN_COMMAND("command://notation/transpose-down");
+
+struct RegroupRhythmsCommand {
+    cprop_decl id = Command("command://notation/regroup-rhythms");
+    cprop_decl title = MnemonicString("action", "Regroup &rhythms");
+    cprop_decl description = TranslatableString("action", "Regroup rhythms");
+    cprop_decl availabilities = Availability::All;
+};
+
+struct ResequenceRehearsalMarksCommand {
+    cprop_decl id = Command("command://notation/resequence-rehearsal-marks");
+    cprop_decl title = MnemonicString("action", "Resequence re&hearsal marks");
+    cprop_decl description = TranslatableString("action", "Resequence rehearsal marks");
+    cprop_decl availabilities = Availability::All;
+};
+
+struct UnrollRepeatsCommand {
+    cprop_decl id = Command("command://notation/unroll-repeats");
+    cprop_decl title = MnemonicString("action", "U&nroll repeats");
+    cprop_decl description = TranslatableString("action", "Unroll repeats");
+    cprop_decl availabilities = Availability::All;
+};
+
+struct RepeatSelectionCommand {
+    cprop_decl id = Command("command://notation/repeat-selection");
+    cprop_decl title = MnemonicString("action", "Repeat selection");
+    cprop_decl description = TranslatableString("action", "Repeat selection");
+    cprop_decl availabilities = Availability::All;
+};
+
+struct TransposeSemitoneCommand {
+    cprop_decl id = Command("command://notation/transpose-semitone");
+    cprop_decl title = MnemonicString("action", "Transpose by semitone");
+    cprop_decl description = TranslatableString("action", "Transpose by one semitone");
+    cprop_decl availabilities = Availability::API;
+
+    TransposeDirection direction = TransposeDirection::UP;
+
+    cprop_decl input = FieldsScheme {
+        Field{ "direction", &TransposeSemitoneCommand::direction, "Transpose direction" },
+    };
+};
+
+struct TransposeSemitoneUpCommand {
+    cprop_decl id = Command("command://notation/transpose-semitone/up");
+    cprop_decl title = MnemonicString("action", "Transpose up");
+    cprop_decl description = TranslatableString("action", "Transpose up a semitone");
+    cprop_decl availabilities = Availability::UI;
+    cprop_decl redirect = TransposeSemitoneCommand(TransposeDirection::UP);
+};
+
+struct TransposeSemitoneDownCommand {
+    cprop_decl id = Command("command://notation/transpose-semitone/down");
+    cprop_decl title = MnemonicString("action", "Transpose down");
+    cprop_decl description = TranslatableString("action", "Transpose down a semitone");
+    cprop_decl availabilities = Availability::UI;
+    cprop_decl redirect = TransposeSemitoneCommand(TransposeDirection::DOWN);
+};
+
 inline static const muse::rcommand::Command TOGGLE_MMREST_COMMAND("command://notation/toggle-mmrest");
 inline static const muse::rcommand::Command TOGGLE_HIDE_EMPTY_COMMAND("command://notation/toggle-hide-empty");
-inline static const muse::rcommand::Command MIRROR_NOTEHEAD_COMMAND("command://notation/mirror-notehead");
-inline static const muse::rcommand::Command SET_VISIBLE_COMMAND("command://notation/set-visible");
-inline static const muse::rcommand::Command UNSET_VISIBLE_COMMAND("command://notation/unset-visible");
+
+struct MirrorNoteheadCommand {
+    cprop_decl id = Command("command://notation/mirror-notehead");
+    cprop_decl title = MnemonicString("action", "Mirror notehead");
+    cprop_decl description = TranslatableString("action", "Mirror notehead");
+    cprop_decl availabilities = Availability::All;
+};
+
+struct SetVisibleCommand {
+    cprop_decl id = Command("command://notation/set-visible");
+    cprop_decl title = MnemonicString("action", "Set visibility");
+    cprop_decl description = TranslatableString("action", "Set visibility of selected element(s)");
+    cprop_decl availabilities = Availability::API;
+
+    bool visible = true;
+
+    cprop_decl input = FieldsScheme {
+        Field{ "visible", &SetVisibleCommand::visible, "Visible" },
+    };
+};
+
+struct SetVisibleOnCommand {
+    cprop_decl id = Command("command://notation/set-visible/on");
+    cprop_decl title = MnemonicString("action", "Set visible");
+    cprop_decl description = TranslatableString("action", "Make selected element(s) visible");
+    cprop_decl availabilities = Availability::UI;
+    cprop_decl redirect = SetVisibleCommand(true);
+};
+
+struct SetVisibleOffCommand {
+    cprop_decl id = Command("command://notation/set-visible/off");
+    cprop_decl title = MnemonicString("action", "Set invisible");
+    cprop_decl description = TranslatableString("action", "Make selected element(s) invisible");
+    cprop_decl availabilities = Availability::UI;
+    cprop_decl redirect = SetVisibleCommand(false);
+};
+
 inline static const muse::rcommand::Command TOGGLE_AUTOPLACE_COMMAND("command://notation/toggle-autoplace");
 inline static const muse::rcommand::Command AUTOPLACE_ENABLED_COMMAND("command://notation/autoplace-enabled");
 inline static const muse::rcommand::Command TOGGLE_AUTOMATION_COMMAND("command://notation/toggle-automation");

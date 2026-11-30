@@ -2116,7 +2116,7 @@ void Score::cmdRemovePart(Part* part)
     }
 
     Transaction& tx = transactionManager()->currentOrDummyTransaction();
-    EditStaveSharing::handleRemovePart(tx, part);
+    EditStaveSharing::disconnectBeforeRemovingPart(tx, part);
 
     staff_idx_t sidx = staffIdx(part);
     size_t n = part->nstaves();
@@ -2412,16 +2412,13 @@ KeyList Score::keyList() const
             auto currKey = km.begin();
             KeyList kl;
             for (auto key : tmpKeymap) {
-                if (key.first < (*currKey).first) {
-                    continue;
-                }
-                while ((*currKey).first < key.first && currKey != km.end()) {
-                    currKey++;
+                while (currKey != km.end() && currKey->first < key.first) {
+                    ++currKey;
                 }
                 if (currKey == km.end()) {
                     break;
                 }
-                if (key.first == (*currKey).first) {
+                if (key.first == currKey->first) {
                     // there is a matching key sig on this staff
                     ++currKey;
                     kl.insert(key);
@@ -2577,6 +2574,10 @@ void Score::sortStaves(std::vector<staff_idx_t>& dst)
         }
     }
     m_staves = dl;
+
+    for (SharedPart* sharedPart : sharedParts()) {
+        sharedPart->sortOriginParts();
+    }
 
     for (Measure* m = firstMeasure(); m; m = m->nextMeasure()) {
         m->sortStaves(dst);
@@ -4237,7 +4238,7 @@ MeasureBase* Score::getNextPrevSectionBreak(MeasureBase* mb, bool dir) const
             // Find previous section break
             auto inCurrentSection { true };
             while (inCurrentSection && destination) {
-                if (destination->index()) {
+                if (destination->measureBaseIndex()) {
                     // Safety: SegFaults if invoking prev() when index=0
                     //         even when MeasureBase* is valid!
                     destination = destination->prev();

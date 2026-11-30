@@ -80,6 +80,7 @@ public:
 
     void addOriginPart(Part* p);
     void removeOriginPart(Part* p);
+    void sortOriginParts();
     const std::vector<Part*>& originParts() const { return m_originParts; }
 
     const Part* originPart(track_idx_t sharedTrack, const Fraction& tick) const override;
@@ -112,6 +113,8 @@ public:
 
 private:
     Part* mappedOriginPart(track_idx_t sharedTrack, const Fraction& tick) const;
+
+    String instrumentName() const;
 
     void computeIsSameInstruments();
     bool m_isSameInstruments = true;

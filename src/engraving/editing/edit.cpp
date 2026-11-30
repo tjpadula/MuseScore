@@ -1740,6 +1740,10 @@ void Score::deleteItem(EngravingItem* el)
 
 void Score::deleteMeasures(MeasureBase* mbStart, MeasureBase* mbEnd, bool preserveTies)
 {
+    IF_ASSERT_FAILED(mbStart && mbEnd && mbStart->tick() <= mbEnd->tick()) {
+        return;
+    }
+
     select(0, SelectType::SINGLE, 0);
 
     if (mbEnd->isMeasure()) {
@@ -2691,20 +2695,10 @@ void Score::cmdCreateTuplet(ChordRest* ocr, Tuplet* tuplet)
     removeChordRest(ocr, false);
 
     ChordRest* cr;
-    if (ocr->isChord()) {
-        cr = Factory::createChord(this->dummy());
-        toChord(cr)->setStemDirection(toChord(ocr)->stemDirection());
-        for (Note* oldNote : toChord(ocr)->notes()) {
-            Note* note = Factory::createNote(toChord(cr));
-            note->setPitch(oldNote->pitch());
-            note->setTpc1(oldNote->tpc1());
-            note->setTpc2(oldNote->tpc2());
-            note->setString(oldNote->string());
-            note->setFret(oldNote->fret());
-            cr->add(note);
-        }
-    } else {
+    if (ocr->isMeasureRepeat()) {
         cr = Factory::createRest(this->dummy());
+    } else {
+        cr = toChordRest(ocr->clone());
     }
 
     int actualNotes = an.numerator() / an.denominator();
@@ -3161,6 +3155,13 @@ void Score::cmdTimeDelete()
     } else {
         startSegment = selection().startSegment();
         endSegment   = selection().endSegment();
+
+        // A box-only range has no time to delete...
+        const std::vector<MeasureBase*> measureBases = selection().measureBasesInSelection();
+        const bool containsMeasure = muse::contains_if(measureBases, [](const MeasureBase* mb) { return mb->isMeasure(); });
+        if (!measureBases.empty() && !containsMeasure) {
+            return;
+        }
     }
 
     if (!isMaster() && masterScore()) {
@@ -3236,6 +3237,10 @@ void Score::doTimeDelete(Segment* startSegment, Segment* endSegment)
         mbEnd = endSegment->prev(SegmentType::ChordRest) ? endSegment->measure() : endSegment->measure()->prevMeasure();
     } else {
         mbEnd = lastMeasure();
+    }
+
+    IF_ASSERT_FAILED(mbStart && mbEnd) {
+        return;
     }
 
     Fraction endTick = endSegment ? endSegment->tick() : mbEnd->endTick();
@@ -4016,6 +4021,14 @@ void Score::undoRemoveStaff(Staff* staff)
     const staff_idx_t staffIndex = staff->idx();
     assert(staffIndex != muse::nidx);
 
+    const track_idx_t removedTrack = staff2track(staffIndex);
+    EditStaveSharing::remapUserTrackMaps(transactionManager()->currentOrDummyTransaction(), this, [removedTrack](track_idx_t track) {
+        if (track >= removedTrack && track < removedTrack + VOICES) {
+            return muse::nidx;
+        }
+        return track > removedTrack ? track - VOICES : track;
+    });
+
     std::vector<Spanner*> spannersToRemove;
 
     for (auto it = m_spanner.cbegin(); it != m_spanner.cend(); ++it) {
@@ -4059,6 +4072,11 @@ void Score::undoRemoveStaff(Staff* staff)
 
 void Score::undoInsertStaff(Staff* staff, staff_idx_t ridx, bool createRests)
 {
+    const track_idx_t insertedTrack = staff2track(staffIdx(staff->part()) + ridx);
+    EditStaveSharing::remapUserTrackMaps(transactionManager()->currentOrDummyTransaction(), this, [insertedTrack](track_idx_t track) {
+        return track >= insertedTrack ? track + VOICES : track;
+    });
+
     undo(new InsertStaff(staff, ridx));
     staff_idx_t idx = staffIdx(staff->part()) + ridx;
     for (Measure* m = firstMeasure(); m; m = m->nextMeasure()) {

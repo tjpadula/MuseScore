@@ -28,6 +28,7 @@
 #include <QPointF>
 #include <QQuickItem>
 
+#include "global/async/channel.h"
 #include "project/iprojectsession.h"
 #include "async/asyncable.h"
 #include "ui/iuiconfiguration.h"
@@ -65,6 +66,8 @@ public:
     void init();
     void setViewMatrix(const muse::draw::Transform& viewMatrix);
 
+    muse::async::Channel</*viewPos*/ const QPointF&, /*val*/ const QString&> editedPointDataChannel() const;
+
 private:
     // A polyline can be uniquely identified using the system, staff, and startTick...
     struct PolylineKey {
@@ -92,7 +95,7 @@ private:
             }
             if (system != k.system) {
                 // On different systems...
-                return system->first()->index() < k.system->first()->index();
+                return system->first()->measureBaseIndex() < k.system->first()->measureBaseIndex();
             }
             if (staffIdx != k.staffIdx) {
                 // On different staves...
@@ -189,6 +192,8 @@ private:
     muse::real_t automationValueFromDisplay(mu::engraving::AutomationType type, const mu::engraving::Staff* staff, int tick,
                                             double displayValue, std::optional<muse::real_t> existingValue = std::nullopt) const;
 
+    void updateEditedPoint(muse::uicomponents::PolylinePlot* polyline, qreal x, qreal y);
+
     INotationAutomationPtr automation() const;
     mu::engraving::AutomationDataConstPtr automationData() const;
     INotationPtr currentNotation() const;
@@ -204,5 +209,7 @@ private:
     bool m_updateScheduled = false;
 
     muse::uicomponents::PolylinePlot* m_currentlyEditedPolyline = nullptr;
+
+    muse::async::Channel</*viewPos*/ const QPointF&, /*val*/ const QString&> m_editedPointDataChannel;
 };
 }
