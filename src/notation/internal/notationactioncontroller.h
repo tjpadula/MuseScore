@@ -36,7 +36,6 @@
 #include "playback/iplaybackcontroller.h"
 #include "engraving/iengravingconfiguration.h"
 #include "notation/inotationconfiguration.h"
-#include "notationscene/inotationsceneconfiguration.h"
 
 #include "notation/inotation_fwd.h"
 #include "notation/notationtypes.h"
@@ -49,7 +48,6 @@ class NotationActionController : public INotationCommandsController, public muse
     public muse::Contextable
 {
     muse::GlobalInject<INotationConfiguration> configuration;
-    muse::GlobalInject<INotationSceneConfiguration> sceneConfiguration;
     muse::GlobalInject<engraving::IEngravingConfiguration> engravingConfiguration;
     muse::ContextInject<muse::rcommand::ICommandDispatcher> commandDispatcher = { this };
     muse::ContextInject<muse::rcommand::ICommandsState> commandsState = { this };
@@ -152,6 +150,8 @@ private:
     muse::Ret copyPasteSwap();
     muse::Ret copyLyrics();
     muse::Ret deleteSelection();
+    muse::Ret removeSelectedRange();
+    muse::Ret removeEmptyTrailingMeasures();
 
     muse::Ret select(const SelectCommand& command);
     muse::Ret select(SelectionTarget target, PlayMode playMode = PlayMode::NoPlay);
@@ -205,16 +205,20 @@ private:
     // Tab
     muse::Ret addFret(const AddFretCommand& command);
 
-    muse::Ret putNote(const muse::rcommand::Params& params);
-    muse::Ret removeNote(const muse::rcommand::Params& params);
+    muse::Ret putNote(const ScreenPutNoteCommand& command);
+    muse::Ret removeNote(const ScreenRemoveNoteCommand& command);
 
     muse::Ret realtimeAdvance();
 
     muse::Ret toggleArticulation(const ToggleArticulationCommand& command);
     muse::Ret toggleBow(const ToggleBowCommand& command);
 
-    muse::Ret moveWithRet(MoveDirection direction, bool quickly = false);
-    void move(MoveDirection direction, bool quickly = false);
+    muse::Ret swapChordRest(const SwapChordRestCommand& command);
+    muse::Ret moveHorizontal(const MoveHorizontalCommand& command);
+    muse::Ret changePitch(const ChangePitchCommand& command);
+    muse::Ret crossStaffMove(const CrossStaffMoveCommand& command);
+    muse::Ret moveMeasureToSystem(const MoveMeasureToSystemCommand& command);
+    muse::Ret moveSystemToPage(const MoveSystemToPageCommand& command);
     void moveInputNotes(bool up, PitchMode mode);
     void movePitchDiatonic(MoveDirection direction, bool);
 
@@ -222,27 +226,30 @@ private:
     muse::Ret addTie();
     muse::Ret addLaissezVib();
     muse::Ret addSlur();
-    void addHammerOnPullOff();
+    muse::Ret addHammerOnPullOff();
 
     muse::Ret insertClef(const AddClefCommand& command);
     muse::Ret toggleSnapTo(const ToggleSnapToCommand& command);
 
     muse::Ret addDynamic();
     muse::Ret addNoteLine();
+    muse::Ret addBoxLine();
     muse::Ret addImage();
     muse::Ret addFiguredBass();
-    void addGuitarBend(GuitarBendType bendType);
+    muse::Ret addGuitarBend(const AddGuitarBendCommand& command);
     muse::Ret addFretboardDiagram();
 
-    muse::Ret startEditSelectedElement(const muse::rcommand::Params& params);
-    muse::Ret startEditSelectedText(const muse::rcommand::Params& params);
+    muse::Ret startEditSelectedElement(const ScreenEditElementCommand& command);
+    muse::Ret startEditSelectedText(const ScreenEditTextCommand& command);
 
     muse::Ret changeStretch(const ChangeStretchCommand& command);
 
     muse::Ret unrollRepeats();
 
-    void toggleMmrest();
-    void toggleHideEmpty();
+    muse::Ret toggleMmrest();
+    muse::Ret toggleHideEmptyStaves();
+    muse::Ret toggleAutoplace(const ToggleAutoplaceCommand& command);
+    muse::Ret changeVoiceAssignment(const ChangeVoiceAssignmentCommand& command);
     muse::Ret addFullMeasureRest();
     muse::Ret splitMeasure();
     muse::Ret joinMeasures();
@@ -264,6 +271,16 @@ private:
     muse::Ret changeEnharmonicSpelling(const ChangeEnharmonicSpellingCommand& command);
     muse::Ret optimizeEnharmonicSpelling();
     muse::Ret respellPitches(const RespellPitchesCommand& command);
+    muse::Ret addAccidentalBrackets(const AddAccidentalBracketsCommand& command);
+    muse::Ret toggleParentheses();
+    muse::Ret toggleLayoutBreak(const ToggleLayoutBreakCommand& command);
+    muse::Ret applySystemLock();
+    muse::Ret toggleSystemLock();
+    muse::Ret applyPageLock();
+    muse::Ret togglePageLock();
+    muse::Ret toggleScoreLock();
+    muse::Ret makeIntoSystem();
+    muse::Ret makeIntoPage();
 
     muse::Ret openEditStyleDialog(const OpenEditStyleCommand& command);
     muse::Ret openPageSettingsDialog();
@@ -327,10 +344,10 @@ private:
 
     bool elementHasPopup(const EngravingItem* e) const;
 
-    void checkForScoreCorruptions();
+    muse::Ret checkForScoreCorruptions();
 
-    void toggleAutomation();
-    muse::Ret selectAutomationType(const muse::rcommand::Params& params);
+    muse::Ret toggleAutomation();
+    muse::Ret selectAutomationType(const SelectAutomationTypeCommand& command);
 
     // commands
     template<muse::rcommand::TypedCommand C>
@@ -365,8 +382,6 @@ private:
     void registerViewCommand(const muse::rcommand::Command&, void (INotationViewController::*)(P1), P1);
 
     muse::Ret zoomToPercent(const muse::rcommand::Params& params);
-
-    muse::Ret setPianoKeyboardNumberOfKeys(const muse::rcommand::Params& params);
 
     INotationViewController* m_viewController = nullptr;
 

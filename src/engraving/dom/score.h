@@ -438,7 +438,7 @@ public:
     void doUndoRemoveElement(EngravingItem*);
 
     Slur* addSlur(ChordRest* firstChordRest, ChordRest* secondChordRest, const Slur* slurTemplate);
-    TextBase* addText(TextStyleType type, EngravingItem* destinationElement = nullptr);
+    TextBase* addText(TextStyleType type, EngravingItem* destinationElement = nullptr, std::optional<PlacementV> placement = std::nullopt);
 
     void deleteItem(EngravingItem*);
     void deleteMeasures(MeasureBase* firstMeasure, MeasureBase* lastMeasure, bool preserveTies = false);
@@ -667,6 +667,9 @@ public:
 
     double utick2utime(int tick) const;
     int utime2utick(double utime) const;
+
+    /// For data stored in expanded uticks (e.g. automation curves). With repeats off, all passes map to the same time
+    double utickToPlayedTime(int utick, bool expandRepeats) const;
 
     const TempoTimeline& tempoTimeline() const;
     const TempoTimeline& tempoTimeline(bool expandRepeats) const;

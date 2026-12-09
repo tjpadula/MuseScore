@@ -25,8 +25,6 @@
 #include <optional>
 #include <vector>
 
-#include <QTimer>
-
 #include "modularity/ioc.h"
 #include "../iclipboard.h"
 #include "async/asyncable.h"
@@ -35,9 +33,11 @@
 #include "engraving/rendering/ieditmoderenderer.h"
 
 #include "../inotationinteraction.h"
+#include "../view/viewtypes.h"
 #include "../inotationconfiguration.h"
+#include "../view/inotationviewconfiguration.h"
 #include "../inotationcontextconfiguration.h"
-#include "notationscene/iselectinstrumentscenario.h"
+#include "notation/iselectinstrumentscenario.h"
 #include "inotationundostack.h"
 
 #include "mscoreerrorscontroller.h"
@@ -65,6 +65,7 @@ class NotationInteraction : public INotationInteraction, public IInteractionForS
     public muse::async::Asyncable
 {
     muse::GlobalInject<INotationConfiguration> configuration;
+    muse::GlobalInject<INotationViewConfiguration> notationViewConfiguration;
     muse::GlobalInject<IClipboard> clipboard;
     muse::GlobalInject<engraving::rendering::ISingleRenderer> engravingRenderer;
     muse::GlobalInject<engraving::rendering::IEditModeRenderer> editModeRenderer;
@@ -104,7 +105,7 @@ public:
     INotationSelectionPtr selection() const override;
     muse::async::Notification selectionChanged() const override;
     muse::Ret select(const std::vector<EngravingItem*>& items, SelectType type = SelectType::REPLACE, staff_idx_t staffIdx = 0,
-                     engraving::KeyboardModifiers modifiers = {}) override;
+                     KeyboardModifiers modifiers = {}) override;
     muse::Ret select(SelectionTarget target) override;
     muse::Ret addToSelection(SelectionTarget target) override;
 
@@ -128,8 +129,8 @@ public:
     // Drag
     bool isDragStarted() const override;
     void startDrag(const std::vector<EngravingItem*>& elems, const muse::PointF& eoffset, const IsDraggable& isDraggable,
-                   engraving::KeyboardModifiers modifiers = {}) override;
-    void drag(const muse::PointF& fromPos, const muse::PointF& toPos, DragMode mode, engraving::KeyboardModifiers modifiers = {}) override;
+                   KeyboardModifiers modifiers = {}) override;
+    void drag(const muse::PointF& fromPos, const muse::PointF& toPos, DragMode mode, KeyboardModifiers modifiers = {}) override;
     void endDrag() override;
     muse::async::Notification dragChanged() const override;
 
@@ -143,12 +144,12 @@ public:
     bool startDropRange(const Fraction& sourceTick, const Fraction& tickLength, engraving::staff_idx_t sourceStaffIdx, size_t numStaves,
                         bool preserveMeasureAlignment) override;
     bool startDropImage(const muse::io::path_t& path) override;
-    bool updateDropSingle(const muse::PointF& pos, engraving::KeyboardModifiers modifiers) override;
+    bool updateDropSingle(const muse::PointF& pos, KeyboardModifiers modifiers) override;
     bool updateDropRange(const muse::PointF& pos, std::optional<bool> preserveMeasureAlignment = std::nullopt) override;
 
     muse::Ret canDropSingle(const muse::PointF& pos) override;
     bool isDroppingInstrumentChange() const override;
-    bool dropSingle(const muse::PointF& pos, engraving::KeyboardModifiers modifiers,
+    bool dropSingle(const muse::PointF& pos, KeyboardModifiers modifiers,
                     const std::optional<InstrumentTemplate>& instrument = std::nullopt) override;
 
     bool dropRange(const muse::ByteArray& data, const muse::PointF& pos, bool deleteSourceMaterial) override;
@@ -158,7 +159,7 @@ public:
     muse::async::Notification dropChanged() const override;
 
     muse::Ret canApplyPaletteElement(mu::engraving::EngravingItem* element) const override;
-    bool applyPaletteElement(mu::engraving::EngravingItem* element, engraving::KeyboardModifiers modifiers = {}) override;
+    bool applyPaletteElement(mu::engraving::EngravingItem* element, KeyboardModifiers modifiers = {}) override;
 
     void undo() override;
     void redo() override;
@@ -185,6 +186,10 @@ public:
     muse::async::Notification textEditingStarted() const override;
     muse::async::Notification textEditingChanged() const override;
     muse::async::Channel<TextBase*> textEditingEnded() const override;
+
+    bool isTextCursorBlinking() const override;
+    void blinkTextCursor() override;
+    muse::async::Notification textCursorBlinkingChanged() const override;
 
     // Grip edit
     bool isGripEditStarted() const override;
@@ -229,6 +234,7 @@ public:
     void addOttavaToSelection(OttavaType type) override;
     void addHairpinOnGripDrag(engraving::EditData& ed, bool isLeftGrip) override;
     void addHairpinsToSelection(HairpinType type) override;
+    void addBoxLineToSelection() override;
     void putRestToSelection() override;
     void putRest(Duration duration) override;
     void addBracketsToSelection(BracketsType type) override;
@@ -280,7 +286,7 @@ public:
 
     void addFiguredBass() override;
 
-    void addStretch(qreal value) override;
+    void addStretch(double value) override;
 
     Measure* selectedMeasure() const override;
     void addTimeSignature(Measure* measure, engraving::staff_idx_t staffIndex, TimeSignature* timeSignature) override;
@@ -361,9 +367,6 @@ public:
 
     void toggleDebugShowGapRests() override;
 
-private slots:
-    void blinkTextCursor();
-
 private:
     mu::engraving::Score* score() const;
     void onScoreInited();
@@ -392,11 +395,11 @@ private:
 
     //! NOTE: Helper methods for applyPaletteElement
     void applyPaletteElementToList(EngravingItem* element, mu::engraving::Score* score, const mu::engraving::Selection& sel,
-                                   engraving::KeyboardModifiers modifiers = {});
+                                   KeyboardModifiers modifiers = {});
     void applyPaletteElementToRange(EngravingItem* element, mu::engraving::Score* score, const mu::engraving::Selection& sel,
-                                    engraving::KeyboardModifiers modifiers = {});
+                                    KeyboardModifiers modifiers = {});
 
-    bool doDropSingle(const muse::PointF& pos, engraving::KeyboardModifiers modifiers);
+    bool doDropSingle(const muse::PointF& pos, KeyboardModifiers modifiers);
     bool doDropStandard(mu::engraving::Transaction& tx);
     bool doDropTextBaseAndSymbols(mu::engraving::Transaction& tx, const muse::PointF& pos, bool applyUserOffset);
 
@@ -425,14 +428,13 @@ private:
     bool canAddTextToItem(TextStyleType type, const EngravingItem* item) const;
 
     void addTextToTopFrame(TextStyleType type);
-    void addTextToItem(TextStyleType type, EngravingItem* item);
-    void doAddText(TextStyleType type, EngravingItem* item = nullptr, const InstrumentTemplate* instrument = nullptr);
+    void addTextToItem(TextStyleType type, EngravingItem* item, std::optional<PlacementV> placement = std::nullopt);
+    void doAddText(TextStyleType type, EngravingItem* item = nullptr, const InstrumentTemplate* instrument = nullptr,
+                   std::optional<PlacementV> placement = std::nullopt);
     void addInstrumentChangeToItem(EngravingItem* item);
 
     void startEditText(mu::engraving::TextBase* text);
     bool needEndTextEdit() const;
-    void startTextCursorBlinkTimer();
-    void stopTextCursorBlinkTimer();
     void onTextEditingChanged();
     void updateTextCursorVisibility();
     void pasteIntoTextEdit();
@@ -467,24 +469,23 @@ private:
     void drawDrop(muse::draw::Painter* painter);
 
     EngravingItem* dropTarget(mu::engraving::EditData& ed) const;
-    bool prepareDropStandardElement(const muse::PointF& pos, engraving::KeyboardModifiers modifiers);
+    bool prepareDropStandardElement(const muse::PointF& pos, KeyboardModifiers modifiers);
     bool prepareDropMeasureBaseAnchorElement(const muse::PointF& pos);
     bool prepareDropTimeAnchorElement(const muse::PointF& pos);
     std::vector<muse::RectF> dropHighlightRects(const mu::engraving::EngravingItem* dropElem,
-                                                const mu::engraving::EngravingItem* targetElem,
-                                                engraving::KeyboardModifiers modifiers) const;
+                                                const mu::engraving::EngravingItem* targetElem, KeyboardModifiers modifiers) const;
     bool dropCanvas(EngravingItem* e);
     void resetDropData();
 
     void doFinishAddFretboardDiagram();
 
     void setupInstrumentChange(mu::engraving::InstrumentChange* instrumentChange, const InstrumentTemplate& instrument);
-    void applyInstrumentChangePaletteElement(mu::engraving::EngravingItem* element, engraving::KeyboardModifiers modifiers);
-    bool doApplyPaletteElement(mu::engraving::EngravingItem* element, engraving::KeyboardModifiers modifiers);
+    void applyInstrumentChangePaletteElement(mu::engraving::EngravingItem* element, KeyboardModifiers modifiers);
+    bool doApplyPaletteElement(mu::engraving::EngravingItem* element, KeyboardModifiers modifiers);
     void cleanupDrumsetChanges(mu::engraving::InstrumentChange* instrumentChange) const;
 
     void applyDropPaletteElement(mu::engraving::Score* score, mu::engraving::EngravingItem* target, mu::engraving::EngravingItem* e,
-                                 engraving::KeyboardModifiers modifiers, mu::engraving::track_idx_t track = muse::nidx);
+                                 KeyboardModifiers modifiers, mu::engraving::track_idx_t track = muse::nidx);
 
     void applyLineNoteToNote(engraving::Score* score, Note* note1, Note* note2, EngravingItem* line);
 
@@ -585,6 +586,7 @@ private:
 
     muse::async::Notification m_textEditingStarted;
     muse::async::Notification m_textEditingChanged;
+    muse::async::Notification m_textCursorBlinkingChanged;
     muse::async::Channel<TextBase*> m_textEditingEnded;
     muse::async::Channel<TextBase*> m_textAdded;
 
@@ -605,7 +607,5 @@ private:
     HitElementContext m_hitElementContext;
 
     muse::async::Channel<ShowItemRequest> m_showItemRequested;
-
-    QTimer m_textCursorBlinkTimer;
 };
 }

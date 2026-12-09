@@ -198,32 +198,32 @@ MenuItem* AppMenuModel::makeFileMenu()
     bool openRecentEnabled = !recentSubMenuItems.isEmpty();
 
     MenuItemList fileItems {
-        makeMenuItem(PROJECT_NEW_COMMAND),
-        makeMenuItem(PROJECT_OPEN_COMMAND),
+        makeMenuItem(NewCommand::id),
+        makeMenuItem(OpenCommand::id),
         makeMenu(TranslatableString("appshell/menu/file", "Open &recent"), recentSubMenuItems, "menu-file-open", openRecentEnabled),
-        makeMenuItem(PROJECT_CLOSE_COMMAND),
+        makeMenuItem(CloseCommand::id),
         makeSeparator(),
-        makeMenuItem(PROJECT_SAVE_COMMAND),
-        makeMenuItem(PROJECT_SAVE_AS_COMMAND),
-        makeMenuItem(PROJECT_SAVE_TO_CLOUD_COMMAND),
+        makeMenuItem(SaveCommand::id),
+        makeMenuItem(SaveAsCommand::id),
+        makeMenuItem(SaveToCloudCommand::id),
         makeMenu(TranslatableString("appshell/menu/file", "Save o&ther"), {
-            makeMenuItem(PROJECT_SAVE_A_COPY_COMMAND),
-            makeMenuItem(PROJECT_SAVE_SELECTION_COMMAND),
+            makeMenuItem(SaveACopyCommand::id),
+            makeMenuItem(SaveSelectionCommand::id),
         }),
         makeMenu(TranslatableString("appshell/menu/file", "Pu&blish online"), {
-            makeMenuItem(PROJECT_PUBLISH_COMMAND),
-            makeMenuItem(PROJECT_SHARE_AUDIO_COMMAND),
+            makeMenuItem(PublishCommand::id),
+            makeMenuItem(ShareAudioCommand::id),
         }),
         makeSeparator(),
-        makeMenuItem(PROJECT_CONVERT_TO_SCORE_COMMAND),
-        makeMenuItem(PROJECT_EXPORT_COMMAND),
+        makeMenuItem(ConvertToScoreCommand::id),
+        makeMenuItem(ExportCommand::id),
         makeSeparator(),
-        makeMenuItem(PROJECT_PROPERTIES_COMMAND),
+        makeMenuItem(PropertiesCommand::id),
         makeMenuItem(OpenPartsCommand::id),
-        makeSeparator(),
-        makeMenuItem(PROJECT_PRINT_COMMAND)
+        makeSeparator()
 #if !defined(Q_OS_IOS)
-        ,
+		,
+        makeMenuItem(PrintCommand::id),
         makeSeparator(),
         makeMenuItem(APP_QUIT_COMMAND, MenuItemRole::QuitRole)
 #endif
@@ -298,7 +298,7 @@ MenuItem* AppMenuModel::makeViewMenu()
         makeMenuItem(DOCK_TOGGLE_MIXER_COMMAND),
         makeMenuItem(DOCK_TOGGLE_PIANO_KEYBOARD_COMMAND),
         makeMenuItem(DOCK_TOGGLE_PERCUSSION_COMMAND),
-        makeMenuItem(OPEN_PLAYBACK_SETUP_COMMAND),
+        makeMenuItem(OpenPlaybackSetupCommand::id),
         makeSeparator(),
         makeMenu(TranslatableString("appshell/menu/view", "&Toolbars"), {
             makeMenuItem(DOCK_TOGGLE_PLAYBACK_COMMAND),
@@ -387,7 +387,7 @@ MenuItem* AppMenuModel::makeToolsMenu()
             makeMenuItem(SplitMeasureCommand::id),
             makeMenuItem(JoinMeasuresCommand::id)
         }, "menu-tools-measures"),
-        makeMenuItem(REMOVE_SELECTED_RANGE_COMMAND),
+        makeMenuItem(RemoveSelectedRangeCommand::id),
         makeSeparator(),
         makeMenuItem(SlashFillCommand::id),
         makeMenuItem(SlashRhythmCommand::id),
@@ -404,7 +404,7 @@ MenuItem* AppMenuModel::makeToolsMenu()
         makeMenuItem(ResequenceRehearsalMarksCommand::id),
         makeSeparator(),
         makeMenuItem(CopyLyricsCommand::id),
-        makeMenuItem(REMOVE_EMPTY_TRAILING_MEASURES_COMMAND),
+        makeMenuItem(RemoveEmptyTrailingMeasuresCommand::id),
     };
 
     return makeMenu(TranslatableString("appshell/menu/tools", "&Tools"), toolsItems, "menu-tools");
@@ -457,7 +457,7 @@ MenuItem* AppMenuModel::makeHelpMenu(bool addDiagnosticsSubMenu)
 
 #if defined(Q_OS_WIN) || defined(Q_OS_MACOS)
     if (isMuseSamplerModuleAdded()) {
-        helpItems << makeMenuItem(CLEAR_ONLINESOUNDS_CACHE_COMMAND);
+        helpItems << makeMenuItem(ClearOnlineSoundsCacheCommand::id);
         helpItems << makeSeparator();
     }
 #endif
@@ -471,7 +471,7 @@ MenuItem* AppMenuModel::makeDiagnosticsMenu()
 {
     MenuItemList items {
         makeMenuItem(DIAGNOSTICS_SAVE_FILES_COMMAND),
-        makeMenuItem(RELOAD_PLAYBACK_CACHE_COMMAND),
+        makeMenuItem(ReloadPlaybackCacheCommand::id),
         makeMenu(TranslatableString("appshell/menu/diagnostics", "&System"), {
             makeMenuItem(DIAGNOSTICS_SHOW_PATHS_COMMAND),
             makeMenuItem(DIAGNOSTICS_SHOW_GRAPHICSINFO_COMMAND),
@@ -520,7 +520,7 @@ MenuItem* AppMenuModel::makeDiagnosticsMenu()
             makeMenuItem(MARK_EMPTY_STAFF_COMMAND),
             makeMenuItem(SHOW_ORIGIN_AND_COMBINED_COMMAND),
             makeMenuItem(MARK_CORRUPTED_MEASURES_COMMAND),
-            makeMenuItem(CHECK_FOR_SCORE_CORRUPTIONS_COMMAND)
+            makeMenuItem(CheckForScoreCorruptionsCommand::id)
         };
 
         MenuItemList extensionsItems {
@@ -567,9 +567,10 @@ MenuItemList AppMenuModel::makeRecentSubMenuItems()
     const RecentFilesList& recentFiles = recentFilesController()->recentFilesList();
 
     for (const RecentFile& file : recentFiles) {
-        rcommand::CommandQuery query(PROJECT_OPEN_COMMAND);
-        query.set("url", Val(file.path.toQUrl().toString().toStdString()));
-        query.set("display_name", Val(file.displayNameOverride.toStdString()));
+        OpenCommand openCommand;
+        openCommand.url = file.path.toQUrl().toString().toStdString();
+        openCommand.displayName = file.displayNameOverride.toStdString();
+        rcommand::CommandQuery query = rcommand::make_query(OpenCommand::id, rcommand::toInputParams(openCommand));
 
         MenuItem* item = new MenuItem(this);
         item->setCommandQuery(query);
@@ -586,7 +587,7 @@ MenuItemList AppMenuModel::makeRecentSubMenuItems()
 
     if (!items.empty()) {
         items << makeSeparator()
-              << makeMenuItem(PROJECT_CLEAR_RECENT_COMMAND);
+              << makeMenuItem(ClearRecentCommand::id);
     }
 
     return items;
@@ -734,7 +735,8 @@ MenuItemList AppMenuModel::makeLinesItems()
         makeMenuItem(AddHairpinDiminuendoCommand::id),
         makeMenuItem(AddOttava8vaCommand::id),
         makeMenuItem(AddOttava8vbCommand::id),
-        makeMenuItem(AddNoteLineCommand::id)
+        makeMenuItem(AddNoteLineCommand::id),
+        makeMenuItem(AddBoxLineCommand::id)
     };
 
     return items;

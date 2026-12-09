@@ -93,11 +93,11 @@ void AppMenuModel::setupConnections()
 MenuItem* AppMenuModel::makeFileMenu()
 {
     MenuItemList fileItems {
-        makeMenuItem(PROJECT_OPEN_COMMAND),
+        makeMenuItem(OpenCommand::id),
         makeSeparator(),
-        makeMenuItem(PROJECT_SAVE_COMMAND),
+        makeMenuItem(SaveCommand::id),
         makeSeparator(),
-        makeMenuItem(PROJECT_EXPORT_COMMAND)
+        makeMenuItem(ExportCommand::id)
     };
 
     return makeMenu(TranslatableString("appshell/menu/file", "&File"), fileItems, "menu-file");
@@ -164,7 +164,7 @@ MenuItem* AppMenuModel::makeDiagnosticsMenu()
             makeMenuItem(MARK_EMPTY_STAFF_COMMAND),
             makeMenuItem(SHOW_ORIGIN_AND_COMBINED_COMMAND),
             makeMenuItem(MARK_CORRUPTED_MEASURES_COMMAND),
-            makeMenuItem(CHECK_FOR_SCORE_CORRUPTIONS_COMMAND)
+            makeMenuItem(CheckForScoreCorruptionsCommand::id)
         }, "menu-diagnostics-engraving")
     };
 
@@ -394,7 +394,7 @@ MenuItem* AppMenuModel::makeToolsMenu()
             makeMenuItem(SplitMeasureCommand::id),
             makeMenuItem(JoinMeasuresCommand::id)
         }, "menu-tools-measures"),
-        makeMenuItem(REMOVE_SELECTED_RANGE_COMMAND),
+        makeMenuItem(RemoveSelectedRangeCommand::id),
         makeSeparator(),
         makeMenuItem(SlashFillCommand::id),
         makeMenuItem(SlashRhythmCommand::id),
@@ -411,7 +411,7 @@ MenuItem* AppMenuModel::makeToolsMenu()
         makeMenuItem(ResequenceRehearsalMarksCommand::id),
         makeSeparator(),
         makeMenuItem(CopyLyricsCommand::id),
-        makeMenuItem(REMOVE_EMPTY_TRAILING_MEASURES_COMMAND),
+        makeMenuItem(RemoveEmptyTrailingMeasuresCommand::id),
     };
 
     return makeMenu(TranslatableString("appshell/menu/tools", "&Tools"), toolsItems, "menu-tools");

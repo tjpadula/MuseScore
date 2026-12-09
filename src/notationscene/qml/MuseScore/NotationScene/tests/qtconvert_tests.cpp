@@ -23,6 +23,7 @@
 
 #include <memory>
 
+#include <QContextMenuEvent>
 #include <QImage>
 #include <QInputMethodEvent>
 #include <QMimeData>
@@ -78,28 +79,32 @@ TEST(NotationScene_QtConvertTests, FromQtMouseEvent_ButtonsThatEngravingDoesNotK
 {
     //! [GIVEN] A mouse event of the back button, the left and the forward buttons are pressed too
     const Qt::MouseButtons pressed = Qt::LeftButton | Qt::ForwardButton;
-    QMouseEvent qevent(QEvent::MouseButtonPress, QPointF(10, 20), Qt::BackButton, pressed, Qt::NoModifier);
+    const QPointF position(10, 20);
+    QMouseEvent qevent(QEvent::MouseButtonPress, position, position, position,
+                       Qt::BackButton, pressed, Qt::NoModifier);
 
     //! [WHEN] Converting it
     const PointerEvent event = fromQtMouseEvent(&qevent);
 
     //! [THEN] The unknown buttons are dropped, the known one is kept
-    EXPECT_EQ(event.button, mu::engraving::NoButton);
-    EXPECT_EQ(int(event.buttons), int(mu::engraving::LeftButton));
+    EXPECT_EQ(event.button, mu::notation::NoButton);
+    EXPECT_EQ(int(event.buttons), int(mu::notation::LeftButton));
     EXPECT_EQ(event.type, PointerEvent::Type::Press);
 }
 
 TEST(NotationScene_QtConvertTests, FromQtMouseEvent_LeftButton_IsConverted)
 {
     //! [GIVEN] A mouse event of the left button with a modifier
-    QMouseEvent qevent(QEvent::MouseButtonPress, QPointF(10, 20), Qt::LeftButton, Qt::LeftButton, Qt::ControlModifier);
+    const QPointF position(10, 20);
+    QMouseEvent qevent(QEvent::MouseButtonPress, position, position, position,
+                       Qt::LeftButton, Qt::LeftButton, Qt::ControlModifier);
 
     //! [WHEN] Converting it
     const PointerEvent event = fromQtMouseEvent(&qevent);
 
     //! [THEN] The button, the modifier and the position are converted
-    EXPECT_EQ(event.button, mu::engraving::LeftButton);
-    EXPECT_TRUE(event.modifiers & mu::engraving::ControlModifier);
+    EXPECT_EQ(event.button, mu::notation::LeftButton);
+    EXPECT_TRUE(event.modifiers & mu::notation::ControlModifier);
     EXPECT_EQ(event.position, PointF(10, 20));
 }
 
@@ -176,4 +181,45 @@ TEST(NotationScene_QtConvertTests, FromQtMimeData_GivenFormats_CopiesOnlyThem)
 TEST(NotationScene_QtConvertTests, FromQtMimeData_NullData_ProvidesEmptyMimeData)
 {
     EXPECT_TRUE(fromQtMimeData(nullptr)->formats().empty());
+}
+
+TEST(NotationScene_QtConvertTests, FromQtContextMenuEvent_Mouse_HasTheViewPosition)
+{
+    //! [GIVEN] A context menu event of the mouse, with a modifier
+    QContextMenuEvent qevent(QContextMenuEvent::Mouse, QPoint(10, 20), QPoint(110, 220), Qt::ShiftModifier);
+
+    //! [WHEN] Converting it with the position mapped to the view
+    const ContextMenuEvent event = fromQtContextMenuEvent(&qevent, QPointF(5, 6));
+
+    //! [THEN] The reason and the modifier are converted, the position is the view one
+    EXPECT_EQ(event.reason, ContextMenuEvent::Reason::Mouse);
+    EXPECT_TRUE(event.modifiers & mu::notation::ShiftModifier);
+    ASSERT_TRUE(event.position.has_value());
+    EXPECT_EQ(*event.position, PointF(5, 6));
+}
+
+TEST(NotationScene_QtConvertTests, FromQtContextMenuEvent_MouseAtZero_HasTheViewPosition)
+{
+    //! [GIVEN] A context menu event of the mouse at the top left corner of the window
+    QContextMenuEvent qevent(QContextMenuEvent::Mouse, QPoint(0, 0), QPoint(100, 200));
+
+    //! [WHEN] Converting it with the position mapped to the view
+    const ContextMenuEvent event = fromQtContextMenuEvent(&qevent, QPointF(0, 0));
+
+    //! [THEN] The zero position is kept, it is not taken for the absence of a position
+    ASSERT_TRUE(event.position.has_value());
+    EXPECT_EQ(*event.position, PointF(0, 0));
+}
+
+TEST(NotationScene_QtConvertTests, FromQtContextMenuEvent_WithoutPosition_HasNoPosition)
+{
+    //! [GIVEN] A context menu event of the keyboard without a position
+    QContextMenuEvent qevent(QContextMenuEvent::Keyboard, QPoint(), QPoint());
+
+    //! [WHEN] Converting it
+    const ContextMenuEvent event = fromQtContextMenuEvent(&qevent, QPointF(5, 6));
+
+    //! [THEN] The receiver has to choose the position itself
+    EXPECT_EQ(event.reason, ContextMenuEvent::Reason::Keyboard);
+    EXPECT_FALSE(event.position.has_value());
 }

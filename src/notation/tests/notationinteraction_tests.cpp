@@ -42,7 +42,7 @@
 #include "notation/inotationundostack.h"
 #include "notation/internal/notation.h"
 #include "notation/tests/mocks/notationconfigurationmock.h"
-#include "notationscene/tests/mocks/selectinstrumentsscenariomock.h"
+#include "notation/tests/mocks/selectinstrumentsscenariomock.h"
 
 using namespace ::testing;
 using namespace muse;
@@ -50,7 +50,7 @@ using namespace mu::engraving;
 using namespace mu::notation;
 
 namespace {
-const String TEST_SCORE_PATH(u"data/test.mscx");
+const muse::io::path_t TEST_SCORE_PATH("data/test.mscx");
 const std::string TEST_MODULE("notation_utests");
 const modularity::IoCID TEST_CONTEXT_ID = 1;
 }
@@ -276,7 +276,7 @@ TEST_F(Notation_NotationInteractionTests, DropInstrumentChange_WithTheChosenInst
     //! [WHEN] It is dropped with the chosen instrument
     const InstrumentTemplate* flute = searchTemplate(u"flute");
     ASSERT_TRUE(flute);
-    EXPECT_TRUE(m_notation->interaction()->dropSingle(PointF(), mu::engraving::NoModifier, *flute));
+    EXPECT_TRUE(m_notation->interaction()->dropSingle(PointF(), mu::notation::NoModifier, *flute));
     m_notation->interaction()->endDrop();
 
     //! [THEN] The instrument change to that instrument is added

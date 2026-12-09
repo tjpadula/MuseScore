@@ -70,7 +70,6 @@
 #include "log.h"
 
 using namespace muse;
-using namespace mu;
 using namespace mu::engraving;
 
 //---------------------------------------------------------
@@ -1107,10 +1106,8 @@ Ret NoteInput::putNote(Transaction& tx, Score* score, const Position& p, bool re
                             EditNote::undoChangeFretting(score, tiedNote, nval.pitch, nval.string, nval.fret, tpc1, tpc2);
                         }
                         score->setPlayNote(true);
-                        // the tuplet's first note: select it, as when it's entered
-                        if (pendingTupletHere) {
-                            score->select(note, SelectType::SINGLE, 0);
-                        }
+                        // select the note, as when it's entered
+                        score->select(note, SelectType::SINGLE, 0);
                         return muse::make_ok();
                     }
                 }
@@ -1121,8 +1118,8 @@ Ret NoteInput::putNote(Transaction& tx, Score* score, const Position& p, bool re
                 if (note) {
                     if (chord->notes().size() > 1) {
                         score->undoRemoveElement(note);
-                    } else if (pendingTupletHere) {
-                        // the tuplet's first note is already there: select it, as when it's entered
+                    } else {
+                        // the note is already there: select it, as when it's entered
                         score->select(note, SelectType::SINGLE, 0);
                     }
                     return muse::make_ok();
@@ -1268,6 +1265,20 @@ Ret NoteInput::repitchNote(Transaction& tx, Score* score, const Position& p, boo
     return muse::make_ok();
 }
 
+// whether a tuplet in any track of the measure starts before tick and ends after it
+static bool tickInTuplet(const Measure* measure, const Fraction& tick)
+{
+    for (const Segment* s = measure->first(SegmentType::ChordRest); s && s->tick() < tick; s = s->next(SegmentType::ChordRest)) {
+        for (const EngravingItem* e : s->elist()) {
+            const Tuplet* t = e && e->isChordRest() ? toChordRest(e)->topTuplet() : nullptr;
+            if (t && t->endTick() > tick) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
 //---------------------------------------------------------
 //   insertChordByInsertingTime
 //---------------------------------------------------------
@@ -1286,7 +1297,8 @@ Ret NoteInput::insertChordByInsertingTime(Transaction& tx, Score* score, const P
     }
 
     Segment* seg = pos.segment;
-    if (seg->splitsTuplet()) {
+    // inserting time changes every staff of the main score, also from a part
+    if (tickInTuplet(score->masterScore()->tick2measure(seg->tick()), seg->tick())) {
         MScore::setError(MsError::CANNOT_INSERT_TUPLET);
         return make_ret(Ret::Code::UnknownError);
     }
@@ -1704,7 +1716,6 @@ void NoteInput::setDuration(Transaction& tx, Score* score, DurationType duration
             }
 
             // a tuplet waiting for this duration takes the note or rest; if it can't, nothing is entered
-            const bool pendingTupletHere = is.pendingTupletHere();
             if (is.pendingTuplet() && !addPendingTuplet(tx, score)) {
                 is.setDuration(oldDuration);
                 return;
@@ -1727,11 +1738,10 @@ void NoteInput::setDuration(Transaction& tx, Score* score, DurationType duration
                 }
 
                 for (const NoteVal& nval : is.notes()) {
-                    if (chord && chord->findNote(nval.pitch)) {
-                        // the tuplet's first note is already there: select it, as when it's entered
-                        if (pendingTupletHere) {
-                            score->select(chord->findNote(nval.pitch), SelectType::SINGLE, 0);
-                        }
+                    Note* existingNote = chord ? chord->findNote(nval.pitch) : nullptr;
+                    if (existingNote) {
+                        // the note is already there: select it, as when it's entered
+                        score->select(existingNote, SelectType::SINGLE, 0);
                         is.moveToNextInputPos();
                         continue;
                     }

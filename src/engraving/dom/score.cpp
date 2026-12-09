@@ -121,7 +121,6 @@
 
 #include "log.h"
 
-using namespace mu;
 using namespace muse;
 using namespace mu::engraving;
 
@@ -1160,6 +1159,7 @@ void Score::addElement(EngravingItem* element)
     case ElementType::VOLTA:
     case ElementType::TRILL:
     case ElementType::VIBRATO:
+    case ElementType::BOXLINE:
     case ElementType::PEDAL:
     case ElementType::TEXTLINE:
     case ElementType::HAIRPIN:
@@ -1356,6 +1356,7 @@ void Score::removeElement(EngravingItem* element)
     case ElementType::VOLTA:
     case ElementType::TRILL:
     case ElementType::VIBRATO:
+    case ElementType::BOXLINE:
     case ElementType::PEDAL:
     case ElementType::LET_RING:
     case ElementType::GRADUAL_TEMPO_CHANGE:
@@ -1634,6 +1635,12 @@ double Score::utick2utime(int tick) const
 int Score::utime2utick(double utime) const
 {
     return tempoTimeline(/*expandRepeats*/ true).utime2utick(utime);
+}
+
+double Score::utickToPlayedTime(int utick, bool expandRepeats) const
+{
+    const int playedTick = expandRepeats ? utick : expandedRepeatList().utick2tick(utick);
+    return tempoTimeline(expandRepeats).utick2utime(playedTick);
 }
 
 const TempoTimeline& Score::tempoTimeline() const

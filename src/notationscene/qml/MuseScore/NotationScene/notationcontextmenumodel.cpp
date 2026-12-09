@@ -139,7 +139,7 @@ MenuItemList NotationContextMenuModel::makeMeasureItems()
 
     MenuItem* clearItem = makeMenuItem(DeleteCommand::id);
     clearItem->setTitle(TranslatableString("notation", "Clear measures"));
-    MenuItem* deleteItem = makeMenuItem(REMOVE_SELECTED_RANGE_COMMAND);
+    MenuItem* deleteItem = makeMenuItem(RemoveSelectedRangeCommand::id);
     deleteItem->setTitle(TranslatableString("notation", "Delete measures"));
     items << clearItem;
     items << deleteItem;
@@ -156,7 +156,7 @@ MenuItemList NotationContextMenuModel::makeMeasureItems()
     if (projectSession()->currentNotation()->viewMode() == mu::notation::ViewMode::PAGE) {
         items << makeMenu(TranslatableString("notation", "Move measures"), makeMoveMeasureItems());
     }
-    items << makeMenuItem(MAKE_INTO_SYSTEM_COMMAND);
+    items << makeMenuItem(MakeIntoSystemCommand::id);
     items << makeSeparator();
     items << makeMenuItem(OpenMeasurePropertiesCommand::id);
 
@@ -300,7 +300,7 @@ MenuItemList NotationContextMenuModel::makeElementItems()
 
     if (element && element->isEditable()) {
         items << makeSeparator();
-        items << makeMenuItem(EDIT_ELEMENT_COMMAND);
+        items << makeMenuItem(EditElementCommand::id);
     }
 
     items << makeSeparator()
@@ -325,8 +325,8 @@ MenuItemList NotationContextMenuModel::makeInsertMeasuresItems()
 MenuItemList NotationContextMenuModel::makeMoveMeasureItems()
 {
     MenuItemList items {
-        makeMenuItem(MOVE_MEASURE_TO_PREV_SYSTEM_COMMAND, TranslatableString("notation", "To previous system")),
-        makeMenuItem(MOVE_MEASURE_TO_NEXT_SYSTEM_COMMAND, TranslatableString("notation", "To next system"))
+        makeMenuItem(MoveMeasureToPrevSystemCommand::id, TranslatableString("notation", "To previous system")),
+        makeMenuItem(MoveMeasureToNextSystemCommand::id, TranslatableString("notation", "To next system"))
     };
 
     return items;
@@ -508,14 +508,13 @@ MenuItemList NotationContextMenuModel::makeAutomationLaneItems()
 
 MenuItem* NotationContextMenuModel::makeAutomationLaneItem(AutomationLane lane, const TranslatableString& title)
 {
-    MenuItem* item = makeMenuItem(SELECT_AUTOMATION_TYPE_COMMAND, title);
+    MenuItem* item = makeMenuItem(SelectAutomationTypeCommand::id, title);
     if (!item) {
         return item;
     }
 
-    rcommand::CommandQuery query(SELECT_AUTOMATION_TYPE_COMMAND);
-    query.addParam("type", Val(std::string(automationLaneToString(lane))));
-    item->setCommandQuery(query);
+    item->setCommandQuery(rcommand::make_query(SelectAutomationTypeCommand::id,
+                                               rcommand::toInputParams(SelectAutomationTypeCommand { lane })));
 
     item->setChecked(notationConfiguration()->currentAutomationLane() == lane);
 

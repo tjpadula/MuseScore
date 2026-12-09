@@ -26,8 +26,10 @@
 
 #include "internal/notationsceneconfiguration.h"
 #include "internal/midiinputoutputcontroller.h"
+#include "internal/notationsceneactioncontroller.h"
 #include "internal/qt/qtclipboard.h"
-#include "internal/qt/qtplatformuisettings.h"
+#include "internal/notationviewconfiguration.h"
+#include "internal/notationviewplayback.h"
 
 #include "widgets/breaksdialog.h"
 #include "widgets/editstaff.h"
@@ -59,7 +61,8 @@ void NotationSceneModule::registerExports()
 
     globalIoc()->registerExport<INotationSceneConfiguration>(mname, m_configuration);
     globalIoc()->registerExport<IClipboard>(mname, new QtClipboard());
-    globalIoc()->registerExport<IPlatformUiSettings>(mname, new QtPlatformUiSettings());
+    m_viewConfiguration = std::make_shared<NotationViewConfiguration>();
+    globalIoc()->registerExport<INotationViewConfiguration>(mname, m_viewConfiguration);
 }
 
 void NotationSceneModule::resolveImports()
@@ -90,6 +93,7 @@ void NotationSceneModule::resolveImports()
 void NotationSceneModule::onInit(const IApplication::RunMode&)
 {
     m_configuration->init();
+    m_viewConfiguration->init();
 }
 
 IContextSetup* NotationSceneModule::newContext(const muse::modularity::ContextPtr& ctx) const
@@ -100,10 +104,15 @@ IContextSetup* NotationSceneModule::newContext(const muse::modularity::ContextPt
 void NotationSceneContext::registerExports()
 {
     m_midiInputOutputController = std::make_shared<MidiInputOutputController>(iocContext());
+    m_actionController = std::make_shared<NotationSceneActionController>(iocContext());
+
+    ioc()->registerExport<INotationViewPlayback>(mname, new NotationViewPlayback(iocContext()));
 }
 
 void NotationSceneContext::onInit(const IApplication::RunMode& mode)
 {
+    m_actionController->init();
+
     if (mode == IApplication::RunMode::GuiApp) {
         m_midiInputOutputController->init();
     }

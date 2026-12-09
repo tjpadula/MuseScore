@@ -70,8 +70,9 @@ static const std::vector<Command> HAS_SELECTION_REQUIRED_COMMANDS = {
     ToggleSnapToPrevCommand::id,
     ToggleSnapToNextCommand::id,
     MirrorNoteheadCommand::id,
-    MOVE_UP_COMMAND,
-    MOVE_DOWN_COMMAND,
+    CrossStaffMoveCommand::id,
+    CrossStaffMoveUpCommand::id,
+    CrossStaffMoveDownCommand::id,
     ChangeDynamicCommand::id,
     IncreaseDynamicCommand::id,
     DecreaseDynamicCommand::id,
@@ -116,7 +117,7 @@ static const std::vector<Command> LYRICS_EDITING_COMMANDS = {
 };
 
 static const std::vector<Command> NOT_TEXT_EDITING_COMMANDS = {
-    TOGGLE_MMREST_COMMAND,
+    ToggleMmrestCommand::id,
 };
 
 static const std::vector<Command> NOTE_INPUT_COMMANDS = {
@@ -240,19 +241,21 @@ static const std::vector<Command> NOTE_OR_REST_SELECTED_COMMANDS = {
 };
 
 static const std::vector<Command> SYSTEM_SELECTED_COMMANDS = {
-    APPLY_SYSTEM_LOCK_COMMAND,
-    TOGGLE_SYSTEM_LOCK_COMMAND
+    ApplySystemLockCommand::id,
+    ToggleSystemLockCommand::id
 };
 
 // Commands that are disabled when a VBoxBase is present in the selection...
 static const std::vector<Command> NO_VBOXBASE_COMMANDS = {
-    MOVE_MEASURE_TO_PREV_SYSTEM_COMMAND,
-    MOVE_MEASURE_TO_NEXT_SYSTEM_COMMAND
+    MoveMeasureToSystemCommand::id,
+    MoveMeasureToPrevSystemCommand::id,
+    MoveMeasureToNextSystemCommand::id
 };
 
 static const std::vector<Command> MOVE_SYSTEM_PAGE_COMMANDS = {
-    MOVE_SYSTEM_TO_PREV_PAGE_COMMAND,
-    MOVE_SYSTEM_TO_NEXT_PAGE_COMMAND,
+    MoveSystemToPageCommand::id,
+    MoveSystemToPrevPageCommand::id,
+    MoveSystemToNextPageCommand::id,
 };
 
 static const std::map<Command, MoveSelectionType> MOVE_SELECTION_COMMANDS = {
@@ -269,9 +272,10 @@ static const std::map<Command, MoveSelectionType> MOVE_SELECTION_COMMANDS = {
 };
 
 static const std::vector<Command> LAYOUT_BREAK_COMMANDS = {
-    TOGGLE_SYSTEM_BREAK_COMMAND,
-    TOGGLE_PAGE_BREAK_COMMAND,
-    TOGGLE_SECTION_BREAK_COMMAND
+    ToggleLayoutBreakCommand::id,
+    ToggleSystemBreakCommand::id,
+    TogglePageBreakCommand::id,
+    ToggleSectionBreakCommand::id
 };
 
 static const std::map<Command, ScoreConfigType> SCORE_CONFIG_COMMANDS = {
@@ -288,17 +292,6 @@ static const std::vector<Command> STYLE_COMMANDS = {
 };
 
 static const std::vector<Command> TAB_COMMANDS = {
-    SET_DURATION_WHOLE_TAB_COMMAND,
-    SET_DURATION_HALF_TAB_COMMAND,
-    SET_DURATION_QUARTER_TAB_COMMAND,
-    SET_DURATION_EIGHTH_TAB_COMMAND,
-    SET_DURATION_16TH_TAB_COMMAND,
-    SET_DURATION_32ND_TAB_COMMAND,
-    SET_DURATION_64TH_TAB_COMMAND,
-    SET_DURATION_128TH_TAB_COMMAND,
-    SET_DURATION_256TH_TAB_COMMAND,
-    SET_DURATION_512TH_TAB_COMMAND,
-    SET_DURATION_1024TH_TAB_COMMAND,
     EnterRestTabCommand::id,
     AddFret0Command::id,
     AddFret1Command::id,
@@ -315,8 +308,9 @@ static const std::vector<Command> TAB_COMMANDS = {
     AddFret12Command::id,
     AddFret13Command::id,
     AddFret14Command::id,
-    GOTO_STRING_ABOVE_COMMAND,
-    GOTO_STRING_BELOW_COMMAND
+
+    GotoStringAboveCommand::id,
+    GotoStringBelowCommand::id
 };
 
 static const std::vector<Command> DEBUG_COMMANDS = {
@@ -368,8 +362,8 @@ void NotationCommandsState::init()
         updateCommandStates(SYSTEM_SELECTED_COMMANDS);
         updateCommandStates(NO_VBOXBASE_COMMANDS);
         updateCommandStates(MOVE_SYSTEM_PAGE_COMMANDS);
-        updateCommandStates({ MAKE_INTO_SYSTEM_COMMAND });
-        updateCommandStates({ MAKE_INTO_PAGE_COMMAND });
+        updateCommandStates({ MakeIntoSystemCommand::id });
+        updateCommandStates({ MakeIntoPageCommand::id });
         updateCommandStates(TAB_COMMANDS);
     });
 
@@ -415,7 +409,7 @@ void NotationCommandsState::init()
     });
 
     controller()->automationModeEnabledChanged().onNotify(this, [this]() {
-        updateCommandStates({ TOGGLE_AUTOMATION_COMMAND });
+        updateCommandStates({ ToggleAutomationCommand::id });
     });
 
     controller()->debuggingOptionsChanged().onNotify(this, [this]() {
@@ -567,11 +561,11 @@ CommandState NotationCommandsState::doCommandState(const Command& command) const
         return CommandState(controller()->hasMeasureBasesInSelection(), false);
     }
 
-    if (command == MAKE_INTO_SYSTEM_COMMAND) {
+    if (command == MakeIntoSystemCommand::id) {
         return CommandState(controller()->isMakeIntoSystemAvailable(), false);
     }
 
-    if (command == MAKE_INTO_PAGE_COMMAND) {
+    if (command == MakeIntoPageCommand::id) {
         return CommandState(controller()->isMeasureSelected(), false);
     }
 
@@ -592,7 +586,7 @@ CommandState NotationCommandsState::doCommandState(const Command& command) const
         return CommandState(controller()->isTablatureStaff(), false);
     }
 
-    if (command == TOGGLE_AUTOMATION_COMMAND) {
+    if (command == ToggleAutomationCommand::id) {
         return CommandState(true, controller()->isAutomationModeEnabled());
     }
 

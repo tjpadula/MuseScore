@@ -51,6 +51,7 @@
 #include "dom/beam.h"
 #include "dom/bend.h"
 #include "dom/box.h"
+#include "dom/boxline.h"
 #include "dom/bracket.h"
 #include "dom/breath.h"
 
@@ -205,6 +206,8 @@ void TWrite::writeItem(const EngravingItem* item, XmlWriter& xml, WriteContext& 
     case ElementType::FBOX:         write(item_cast<const FBox*>(item), xml, ctx);
         break;
     case ElementType::TBOX:         write(item_cast<const TBox*>(item), xml, ctx);
+        break;
+    case ElementType::BOXLINE:      write(item_cast<const BoxLine*>(item), xml, ctx);
         break;
     case ElementType::BRACKET:      write(item_cast<const Bracket*>(item), xml, ctx);
         break;
@@ -1040,6 +1043,18 @@ void TWrite::write(const Bracket* item, XmlWriter& xml, WriteContext& ctx)
     }
 }
 
+void TWrite::write(const BoxLine* item, XmlWriter& xml, WriteContext& ctx)
+{
+    if (!ctx.canWrite(item)) {
+        return;
+    }
+    xml.startElement(item);
+    writeProperty(item, xml, Pid::BOXLINE_HEIGHT);
+    writeProperty(item, xml, Pid::BOXLINE_CENTER_ON_STAFF);
+    writeProperties(static_cast<const SLine*>(item), xml, ctx);
+    xml.endElement();
+}
+
 void TWrite::write(const Breath* item, XmlWriter& xml, WriteContext& ctx)
 {
     if (!ctx.canWrite(item)) {
@@ -1388,7 +1403,7 @@ void TWrite::write(const Fermata* item, XmlWriter& xml, WriteContext& ctx)
     }
 
     xml.startElement(item);
-    xml.tag("subtype", SymNames::nameForSymId(item->symId()));
+    writeProperty(item, xml, Pid::FERMATA_TYPE);
     writeProperty(item, xml, Pid::TIME_STRETCH);
     writeProperty(item, xml, Pid::PLAY);
     writeProperty(item, xml, Pid::MIN_DISTANCE);
@@ -2865,7 +2880,8 @@ void TWrite::writeProperties(const SlurTie* item, XmlWriter& xml, WriteContext& 
     }
     writeProperty(item, xml, Pid::SLUR_DIRECTION);
     writeProperty(item, xml, Pid::SLUR_STYLE_TYPE);
-    writeProperty(item, xml, Pid::MASK_SLURTIE);
+    writeProperty(item, xml, Pid::MASK_SLURTIE_SIGNATURES);
+    writeProperty(item, xml, Pid::MASK_SLURTIE_MEASURE_NUMBERS);
 }
 
 void TWrite::writeSlur(const SlurTieSegment* seg, XmlWriter& xml, WriteContext& ctx, int no)

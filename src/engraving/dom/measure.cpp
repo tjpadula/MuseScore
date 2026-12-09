@@ -93,7 +93,6 @@
 
 #include "log.h"
 
-using namespace mu;
 using namespace mu::engraving;
 
 namespace mu::engraving {
@@ -1572,6 +1571,10 @@ EngravingItem* Measure::drop(Transaction& tx, EditData& data)
                 gap = y2 - y1 - score()->staff(staffIdx)->staffHeight();
             }
             spacer->setGap(Spatium::fromAbsolute(gap, spatium()));
+        }
+        Spacer* oldSpacer = spacer->spacerType() == SpacerType::UP ? vspacerUp(staffIdx) : vspacerDown(staffIdx);
+        if (oldSpacer) {
+            score()->undoRemoveElement(oldSpacer);
         }
         score()->undoAddElement(spacer);
         triggerLayout();

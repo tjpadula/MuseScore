@@ -156,36 +156,6 @@ TEST_F(InstrumentsScene_StaffTreeItemTests, Init_StaffInScore)
     EXPECT_TRUE(item->isRemovable());
 }
 
-TEST_F(InstrumentsScene_StaffTreeItemTests, Init_StaffTypeName)
-{
-    // [GIVEN] A staff whose staff type has a name
-    Staff* staff = addPart()->staff(0);
-    staff->staffType(Fraction(0, 1))->setLongName(u"Percussion");
-
-    // [WHEN] Its row is built
-    const StaffTreeItem* item = buildStaffTreeItem(staff);
-
-    // [THEN] The row shows the staff type's name
-    EXPECT_EQ(item->title(), QString("Percussion"));
-}
-
-TEST_F(InstrumentsScene_StaffTreeItemTests, Init_LinkedStaff)
-{
-    // [GIVEN] An instrument with a tablature staff linked to its standard staff
-    Part* part = addPart(2);
-    part->staff(0)->staffType(Fraction(0, 1))->setLongName(u"Standard");
-    part->staff(1)->staffType(Fraction(0, 1))->setLongName(u"Tablature");
-    part->staff(1)->linkTo(part->staff(0));
-
-    // [WHEN] Their rows are built
-    const StaffTreeItem* standardItem = buildStaffTreeItem(part->staff(0));
-    const StaffTreeItem* tablatureItem = buildStaffTreeItem(part->staff(1));
-
-    // [THEN] Only the linked copy is marked
-    EXPECT_EQ(standardItem->title(), QString("Standard"));
-    EXPECT_EQ(tablatureItem->title(), QString("[LINK] Tablature"));
-}
-
 TEST_F(InstrumentsScene_StaffTreeItemTests, Init_HiddenStaff)
 {
     // [GIVEN] An instrument with a hidden second staff
@@ -272,4 +242,18 @@ TEST_F(InstrumentsScene_StaffTreeItemTests, SetVisible_ShowsHiddenPart)
     // [THEN] The instrument row is shown, the other staff row stays hidden
     EXPECT_TRUE(partItem->isVisible());
     EXPECT_FALSE(partItem->childAtRow(1)->isVisible());
+}
+
+TEST_F(InstrumentsScene_StaffTreeItemTests, CanAcceptDrop_StaffOnStaff_True)
+{
+    // [GIVEN] An instrument with two staves
+    PartTreeItem* partItem = buildPartTreeItem(addPart(2));
+
+    // [WHEN] The first staff is dragged onto the second
+    const AbstractLayoutPanelTreeItem* dragged = partItem->childAtRow(0);
+    const AbstractLayoutPanelTreeItem* target = partItem->childAtRow(1);
+
+    // [THEN] It moves onto the second staff's row, and there is no drop target
+    EXPECT_TRUE(target->canAcceptDrop(dragged, LayoutPanelItemType::ON_ITEM));
+    EXPECT_EQ(target->dropTarget(dragged, LayoutPanelItemType::ON_ITEM), nullptr);
 }

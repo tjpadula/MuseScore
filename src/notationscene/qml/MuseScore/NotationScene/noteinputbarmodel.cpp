@@ -32,7 +32,6 @@
 
 #include "notation/notationcommands.h"
 
-using namespace mu;
 using namespace mu::notation;
 using namespace muse;
 using namespace muse::ui;
@@ -182,7 +181,7 @@ void NoteInputBarModel::load()
 
         if (citem.intent == CROSS_STAFF_BEAMING_SUBITEMS) {
             MenuItem* item = makeServiceItem(CROSS_STAFF_BEAMING_SUBITEMS, QString::number(section));
-            item->setSubitems(makeCrossStaffBeamingItems());
+            item->setSubitems(makeCrossStaffItems());
             items << item;
         } else if (citem.intent == TUPLET_SUBITEMS) {
             MenuItem* item = makeServiceItem(TUPLET_SUBITEMS, QString::number(section));
@@ -251,11 +250,11 @@ MenuItem* NoteInputBarModel::makeAddItem(const QString& section)
     return item;
 }
 
-MenuItemList NoteInputBarModel::makeCrossStaffBeamingItems()
+MenuItemList NoteInputBarModel::makeCrossStaffItems()
 {
     MenuItemList items {
-        makeMenuItem(MOVE_UP_COMMAND),
-        makeMenuItem(MOVE_DOWN_COMMAND)
+        makeMenuItem(CrossStaffMoveUpCommand::id),
+        makeMenuItem(CrossStaffMoveDownCommand::id)
     };
 
     return items;
@@ -416,7 +415,8 @@ MenuItemList NoteInputBarModel::makeLinesItems()
         makeMenuItem(AddHairpinDiminuendoCommand::id),
         makeMenuItem(AddOttava8vaCommand::id),
         makeMenuItem(AddOttava8vbCommand::id),
-        makeMenuItem(AddNoteLineCommand::id)
+        makeMenuItem(AddNoteLineCommand::id),
+        makeMenuItem(AddBoxLineCommand::id)
     };
 
     return items;

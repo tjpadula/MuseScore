@@ -403,6 +403,7 @@ enum class ElementType {
     HARMONIC_MARK_SEGMENT = int(mu::engraving::ElementType::HARMONIC_MARK_SEGMENT),
     PICK_SCRAPE_SEGMENT   = int(mu::engraving::ElementType::PICK_SCRAPE_SEGMENT),
     TEXTLINE_SEGMENT      = int(mu::engraving::ElementType::TEXTLINE_SEGMENT),
+    BOXLINE_SEGMENT       = int(mu::engraving::ElementType::BOXLINE_SEGMENT),
     VOLTA_SEGMENT         = int(mu::engraving::ElementType::VOLTA_SEGMENT),
     PEDAL_SEGMENT         = int(mu::engraving::ElementType::PEDAL_SEGMENT),
     LYRICSLINE_SEGMENT    = int(mu::engraving::ElementType::LYRICSLINE_SEGMENT),
@@ -439,6 +440,7 @@ enum class ElementType {
     TEXTLINE              = int(mu::engraving::ElementType::TEXTLINE),
     TEXTLINE_BASE         = int(mu::engraving::ElementType::TEXTLINE_BASE),
     NOTELINE              = int(mu::engraving::ElementType::NOTELINE),
+    BOXLINE               = int(mu::engraving::ElementType::BOXLINE),
     LYRICSLINE            = int(mu::engraving::ElementType::LYRICSLINE),
     PARTIAL_LYRICSLINE    = int(mu::engraving::ElementType::PARTIAL_LYRICSLINE),
     GLISSANDO             = int(mu::engraving::ElementType::GLISSANDO),
@@ -1360,6 +1362,7 @@ enum class FermataType {
     Long       = int(mu::engraving::FermataType::Long),
     LongHenze  = int(mu::engraving::FermataType::LongHenze),
     VeryLong   = int(mu::engraving::FermataType::VeryLong),
+    Curlew     = int(mu::engraving::FermataType::Curlew),
 };
 Q_ENUM_NS(FermataType);
 

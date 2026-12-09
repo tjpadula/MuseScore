@@ -126,7 +126,6 @@
 
 #include "log.h"
 
-using namespace mu;
 using namespace mu::engraving;
 
 namespace mu::engraving {
@@ -764,7 +763,22 @@ static Segment* annotationSegment(const ChordRest* chordRest)
     return chordRest->segment();
 }
 
-TextBase* Score::addText(TextStyleType type, EngravingItem* destinationElement)
+static void applyInitialPlacement(const TextBase* text, std::optional<PlacementV> placement)
+{
+    if (!placement.has_value()) {
+        return;
+    }
+    for (EngravingObject* linked : text->linkList()) {
+        if (linked != text && linked->score() == text->score()) {
+            continue;
+        }
+        if (linked->propertyDefault(Pid::PLACEMENT).value<PlacementV>() != placement.value()) {
+            linked->score()->undo(new ChangeProperty(linked, Pid::PLACEMENT, placement.value(), PropertyFlags::UNSTYLED));
+        }
+    }
+}
+
+TextBase* Score::addText(TextStyleType type, EngravingItem* destinationElement, std::optional<PlacementV> placement)
 {
     TextBase* textBox = nullptr;
 
@@ -867,6 +881,7 @@ TextBase* Score::addText(TextStyleType type, EngravingItem* destinationElement)
         textBox = Factory::createSticking(annotationSegment(chordRest));
         textBox->setTrack(chordRest->track());
         undoAddElement(textBox);
+        applyInitialPlacement(textBox, placement);
         break;
     }
     case TextStyleType::FINGERING:
@@ -887,6 +902,7 @@ TextBase* Score::addText(TextStyleType type, EngravingItem* destinationElement)
         textBox = Factory::createFingering(toNote(destinationElement), type);
         textBox->setTrack(destinationElement->track());
         undoAddElement(textBox);
+        applyInitialPlacement(textBox, placement);
         break;
     }
     case TextStyleType::HARMONY_A:
@@ -1595,6 +1611,7 @@ void Score::deleteItem(EngravingItem* el)
     case ElementType::HAIRPIN_SEGMENT:
     case ElementType::TRILL_SEGMENT:
     case ElementType::VIBRATO_SEGMENT:
+    case ElementType::BOXLINE_SEGMENT:
     case ElementType::TEXTLINE_SEGMENT:
     case ElementType::VOLTA_SEGMENT:
     case ElementType::SLUR_SEGMENT:
@@ -2038,6 +2055,7 @@ void Score::deleteOrShortenOutSpannersFromRange(const Fraction& t1, const Fracti
         ElementType::OTTAVA,
         ElementType::TRILL,
         ElementType::VIBRATO,
+        ElementType::BOXLINE
     };
 
     // undoRemoveElement and undoChangeProperty also handle linked elements, so we need
@@ -4328,6 +4346,7 @@ void Score::undoAddElement(EngravingItem* element, bool addToLinkedStaves, bool 
             && et != ElementType::OTTAVA
             && et != ElementType::TRILL
             && et != ElementType::VIBRATO
+            && et != ElementType::BOXLINE
             && et != ElementType::TEXTLINE
             && et != ElementType::PEDAL
             && et != ElementType::LET_RING
@@ -4400,6 +4419,7 @@ void Score::undoAddElement(EngravingItem* element, bool addToLinkedStaves, bool 
             ElementType::SLUR,
             ElementType::HAMMER_ON_PULL_OFF,
             ElementType::VIBRATO,
+            ElementType::BOXLINE,
             ElementType::TEXTLINE,
             ElementType::PEDAL,
             ElementType::LYRICS,
@@ -4619,6 +4639,7 @@ void Score::undoAddElement(EngravingItem* element, bool addToLinkedStaves, bool 
                    || element->isOttava()
                    || element->isTrill()
                    || element->isVibrato()
+                   || element->isBoxLine()
                    || element->isTextLine()
                    || element->isPedal()
                    || element->isLetRing()

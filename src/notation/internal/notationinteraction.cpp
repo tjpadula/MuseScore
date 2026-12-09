@@ -26,13 +26,7 @@
 
 #include <memory>
 #include <limits>
-
-#include <QApplication> // for QApplication::cursorFlashTime()
-#include <QKeySequence>
-#include <QPainter>
-#include <QRectF>
-#include <QRegularExpression>
-#include <QRegularExpressionMatch>
+#include <unordered_set>
 
 #include "defer.h"
 #include "ptrutils.h"
@@ -48,6 +42,7 @@
 #include "engraving/dom/anchors.h"
 #include "engraving/dom/articulation.h"
 #include "engraving/dom/barline.h"
+#include "engraving/dom/boxline.h"
 #include "engraving/dom/box.h"
 #include "engraving/dom/bracket.h"
 #include "engraving/dom/chord.h"
@@ -93,6 +88,7 @@
 #include "engraving/editing/editcrossstaff.h"
 #include "engraving/editing/editduration.h"
 #include "engraving/editing/editenharmonicspelling.h"
+#include "engraving/editing/editboxline.h"
 #include "engraving/editing/edithairpin.h"
 #include "engraving/editing/editnote.h"
 #include "engraving/editing/editspanner.h"
@@ -143,8 +139,6 @@
 #include "inotationelements.h"
 
 #include "utilities/scorerangeutilities.h"
-
-#include "app_config.h"
 
 using namespace mu::notation;
 using namespace mu::engraving;
@@ -214,29 +208,43 @@ static AccidentalType accidentalType(const InputState& is, const NoteVal& nval, 
     return AccidentalType::NONE;
 }
 
-inline QString extractSyllable(const QString& text)
+inline String extractSyllable(const String& text)
 {
-    QString _text = text;
-
-    static const QRegularExpression lineBreaks("(\r|\n)+");
-    _text.replace(lineBreaks, "\n");
-    if (_text.startsWith(u"\n")) {
-        _text.remove("\n");
+    // Collapse the sequences of line breaks into one
+    String _text;
+    bool prevIsLineBreak = false;
+    for (size_t i = 0; i < text.size(); ++i) {
+        const Char ch = text.at(i);
+        const bool isLineBreak = (ch == u'\r' || ch == u'\n');
+        if (!isLineBreak) {
+            _text.append(ch);
+        } else if (!prevIsLineBreak) {
+            _text.append(u'\n');
+        }
+        prevIsLineBreak = isLineBreak;
     }
 
-    static const QRegularExpression nonWhitespace("\\S");
-    int textPos = _text.indexOf(nonWhitespace);
-    if (textPos == -1) {
-        return QString();
+    if (_text.startsWith(u'\n')) {
+        _text.remove(u'\n');
     }
 
-    static const QRegularExpression separators("(_| |-|\n)");
-    QRegularExpressionMatch match;
-    int splitPos = _text.indexOf(separators, textPos, &match);
-    if (splitPos == -1) {
-        splitPos = _text.size();
-    } else {
-        splitPos += match.capturedLength();
+    size_t textPos = 0;
+    while (textPos < _text.size() && _text.at(textPos).isSpace()) {
+        ++textPos;
+    }
+
+    if (textPos == _text.size()) {
+        return String();
+    }
+
+    size_t splitPos = textPos;
+    while (splitPos < _text.size()) {
+        const Char ch = _text.at(splitPos);
+        if (ch == u'_' || ch == u' ' || ch == u'-' || ch == u'\n') {
+            ++splitPos; // the separator belongs to the syllable
+            break;
+        }
+        ++splitPos;
     }
 
     return _text.mid(textPos, splitPos - textPos);
@@ -289,7 +297,6 @@ NotationInteraction::NotationInteraction(Notation* notation, INotationUndoStackP
         onViewModeChanged();
     });
 
-    QObject::connect(&m_textCursorBlinkTimer, &QTimer::timeout, [this]() { blinkTextCursor(); });
     textEditingChanged().onNotify(this, [this]() {
         onTextEditingChanged();
     });
@@ -500,7 +507,7 @@ bool NotationInteraction::doShowShadowNote(ShadowNote& shadowNote, ShadowNotePar
     }
 
     Fraction tick = segment->tick();
-    qreal mag = staff->staffMag(tick);
+    double mag = staff->staffMag(tick);
 
     const mu::engraving::Instrument* instr = staff->part()->instrument(tick);
 
@@ -543,11 +550,11 @@ bool NotationInteraction::doShowShadowNote(ShadowNote& shadowNote, ShadowNotePar
     shadowNote.setVoice(voice);
     shadowNote.setLineIndex(line);
 
-    const Color color = configuration()->noteInputPreviewColor();
-    if (color.isValid() && color != configuration()->selectionColor()) {
+    const Color color = notationViewConfiguration()->noteInputPreviewColor();
+    if (color.isValid() && color != notationViewConfiguration()->selectionColor()) {
         shadowNote.setColor(color);
     } else {
-        shadowNote.setColor(configuration()->highlightSelectionColor(voice));
+        shadowNote.setColor(notationViewConfiguration()->highlightSelectionColor(voice));
     }
 
     mu::engraving::SymId symNotehead;
@@ -573,7 +580,7 @@ bool NotationInteraction::doShowShadowNote(ShadowNote& shadowNote, ShadowNotePar
     // if upscaled, note appears by default a distance away from the segment start,
     // as described in ChordLayout::centreChords
     if (mag > 1.0) {
-        qreal xOffset = (mag - 1.0) * 0.5 * shadowNote.symWidth(symNotehead);
+        double xOffset = (mag - 1.0) * 0.5 * shadowNote.symWidth(symNotehead);
         if (shadowNote.computeUp()) {
             position.pos.rx() += xOffset;
         } else {
@@ -583,8 +590,8 @@ bool NotationInteraction::doShowShadowNote(ShadowNote& shadowNote, ShadowNotePar
 
     // in any empty measure, pos will be right next to barline
     // so pad this by barNoteDistance
-    qreal relX = position.pos.x() - position.segment->measure()->canvasPos().x();
-    position.pos.rx() -= qMin(relX - score()->style().styleAbsolute(mu::engraving::Sid::barNoteDistance), 0.0);
+    double relX = position.pos.x() - position.segment->measure()->canvasPos().x();
+    position.pos.rx() -= std::min(relX - score()->style().styleAbsolute(mu::engraving::Sid::barNoteDistance), 0.0);
 
     score()->renderer()->layoutItem(&shadowNote);
 
@@ -948,7 +955,7 @@ void NotationInteraction::findAndSelectChordRest(const Fraction& tick)
 }
 
 muse::Ret NotationInteraction::select(const std::vector<EngravingItem*>& elements, SelectType type, staff_idx_t staffIndex,
-                                      engraving::KeyboardModifiers modifiers)
+                                      notation::KeyboardModifiers modifiers)
 {
     if (needEndTextEditing(elements)) {
         endEditText();
@@ -1040,8 +1047,8 @@ bool NotationInteraction::isDragStarted() const
 
 void NotationInteraction::DragData::reset()
 {
-    beginMove = QPointF();
-    elementOffset = QPointF();
+    beginMove = PointF();
+    elementOffset = PointF();
     ed = mu::engraving::EditData(ed.view());
     dragGroups.clear();
 }
@@ -1049,7 +1056,7 @@ void NotationInteraction::DragData::reset()
 void NotationInteraction::startDrag(const std::vector<EngravingItem*>& elems,
                                     const PointF& eoffset,
                                     const IsDraggable& isDraggable,
-                                    engraving::KeyboardModifiers modifiers)
+                                    notation::KeyboardModifiers modifiers)
 {
     m_dragData.reset();
     m_dragData.elements = elems;
@@ -1130,7 +1137,7 @@ void NotationInteraction::endLasso()
     score()->update();
 }
 
-void NotationInteraction::drag(const PointF& fromPos, const PointF& toPos, DragMode mode, engraving::KeyboardModifiers modifiers)
+void NotationInteraction::drag(const PointF& fromPos, const PointF& toPos, DragMode mode, notation::KeyboardModifiers modifiers)
 {
     if (m_dragData.beginMove.isNull()) {
         m_dragData.beginMove = fromPos;
@@ -1308,7 +1315,7 @@ std::optional<OutgoingDrag> NotationInteraction::outgoingDragElement(const Engra
     drag.previewRect = element->ldata()->bbox().adjusted(-4.0, -4.0, 4.0, 4.0);
     drag.paintPreview = [this, element](Painter* painter) {
         mu::engraving::rendering::PaintOptions opt;
-        opt.invertColors = configuration()->shouldInvertScore();
+        opt.invertColors = notationViewConfiguration()->shouldInvertScore();
         engravingRenderer()->drawItem(element, painter, opt);
     };
 
@@ -1345,7 +1352,7 @@ bool NotationInteraction::startDropSingle(const ByteArray& edata)
     edd.ed = mu::engraving::EditData(&m_scoreCallbacks);
 
     mu::engraving::XmlReader e(edata);
-    edd.ed.dragOffset = QPointF();
+    edd.ed.dragOffset = PointF();
     Fraction duration;      // dummy
     ElementType type = EngravingItem::readType(e, &edd.ed.dragOffset, &duration);
 
@@ -1430,7 +1437,7 @@ bool NotationInteraction::startDropImage(const muse::io::path_t& path)
     edd.ed = mu::engraving::EditData(&m_scoreCallbacks);
 
     edd.ed.dropElement = image;
-    edd.ed.dragOffset = QPointF();
+    edd.ed.dragOffset = PointF();
     edd.ed.dropElement->setOwnershipParent(nullptr);
 
     engravingRenderer()->layoutItem(edd.ed.dropElement);
@@ -1439,7 +1446,7 @@ bool NotationInteraction::startDropImage(const muse::io::path_t& path)
 }
 
 //! NOTE Copied from ScoreView::dragMoveEvent
-bool NotationInteraction::updateDropSingle(const PointF& pos, engraving::KeyboardModifiers modifiers)
+bool NotationInteraction::updateDropSingle(const PointF& pos, notation::KeyboardModifiers modifiers)
 {
     if (!m_dropData.elementDropData.has_value()) {
         return false;
@@ -1472,6 +1479,7 @@ bool NotationInteraction::updateDropSingle(const PointF& pos, engraving::Keyboar
     case ElementType::PEDAL:
     case ElementType::LET_RING:
     case ElementType::VIBRATO:
+    case ElementType::BOXLINE:
     case ElementType::PALM_MUTE:
     case ElementType::OTTAVA:
     case ElementType::TRILL:
@@ -1793,7 +1801,7 @@ Ret NotationInteraction::canDropSingle(const PointF& pos)
     return make_ok();
 }
 
-bool NotationInteraction::doDropSingle(const PointF& pos, engraving::KeyboardModifiers modifiers)
+bool NotationInteraction::doDropSingle(const PointF& pos, notation::KeyboardModifiers modifiers)
 {
     if (!m_dropData.elementDropData.has_value()) {
         return false;
@@ -1830,7 +1838,7 @@ bool NotationInteraction::doDropSingle(const PointF& pos, engraving::KeyboardMod
     case ElementType::VOLTA:
     case ElementType::GRADUAL_TEMPO_CHANGE:
         // voltas drop to system staves by default, or closest staff if Control is held
-        systemStavesOnly = !(edd.ed.modifiers & ControlModifier);
+        systemStavesOnly = !(edd.ed.modifiers & notation::ControlModifier);
         [[fallthrough]];
     case ElementType::TEXTLINE:
     case ElementType::OTTAVA:
@@ -1838,6 +1846,7 @@ bool NotationInteraction::doDropSingle(const PointF& pos, engraving::KeyboardMod
     case ElementType::PEDAL:
     case ElementType::LET_RING:
     case ElementType::VIBRATO:
+    case ElementType::BOXLINE:
     case ElementType::PALM_MUTE:
     case ElementType::HAIRPIN:
     case ElementType::WHAMMY_BAR:
@@ -1959,7 +1968,7 @@ bool NotationInteraction::isDroppingInstrumentChange() const
     return dropElement && dropElement->isInstrumentChange();
 }
 
-bool NotationInteraction::dropSingle(const PointF& pos, engraving::KeyboardModifiers modifiers,
+bool NotationInteraction::dropSingle(const PointF& pos, notation::KeyboardModifiers modifiers,
                                      const std::optional<InstrumentTemplate>& instrument)
 {
     m_chosenInstrument = instrument;
@@ -2202,7 +2211,7 @@ Ret NotationInteraction::canApplyPaletteElement(EngravingItem* element) const
     return make_ok();
 }
 
-bool NotationInteraction::applyPaletteElement(mu::engraving::EngravingItem* element, engraving::KeyboardModifiers modifiers)
+bool NotationInteraction::applyPaletteElement(mu::engraving::EngravingItem* element, notation::KeyboardModifiers modifiers)
 {
     IF_ASSERT_FAILED(element) {
         return false;
@@ -2225,7 +2234,7 @@ bool NotationInteraction::applyPaletteElement(mu::engraving::EngravingItem* elem
     return doApplyPaletteElement(element, modifiers);
 }
 
-void NotationInteraction::applyInstrumentChangePaletteElement(EngravingItem* element, engraving::KeyboardModifiers modifiers)
+void NotationInteraction::applyInstrumentChangePaletteElement(EngravingItem* element, notation::KeyboardModifiers modifiers)
 {
     //! NOTE The instrument is chosen before the edit, so that the edit doesn't wait for the user.
     //! The palette element is copied, as it may be gone by then
@@ -2241,7 +2250,7 @@ void NotationInteraction::applyInstrumentChangePaletteElement(EngravingItem* ele
     });
 }
 
-bool NotationInteraction::doApplyPaletteElement(EngravingItem* element, engraving::KeyboardModifiers modifiers)
+bool NotationInteraction::doApplyPaletteElement(EngravingItem* element, notation::KeyboardModifiers modifiers)
 {
     mu::engraving::Score* score = this->score();
     if (!score) {
@@ -2275,7 +2284,7 @@ bool NotationInteraction::doApplyPaletteElement(EngravingItem* element, engravin
 }
 
 void NotationInteraction::applyPaletteElementToList(EngravingItem* element, mu::engraving::Score* score,
-                                                    const mu::engraving::Selection& sel, engraving::KeyboardModifiers modifiers)
+                                                    const mu::engraving::Selection& sel, notation::KeyboardModifiers modifiers)
 {
     engraving::Transaction& tx = score->transactionManager()->currentOrDummyTransaction();
 
@@ -2314,7 +2323,7 @@ void NotationInteraction::applyPaletteElementToList(EngravingItem* element, mu::
     if (isEntryDrumStaff() && element->isChord()) {
         mu::engraving::InputState& is = score->inputState();
         EngravingItem* e = nullptr;
-        if (!(modifiers & ShiftModifier)) {
+        if (!(modifiers & notation::ShiftModifier)) {
             // shift+double-click: add note to "chord"
             // use input position rather than selection if possible
             // look for a cr in the voice predefined for the drum in the palette
@@ -2411,13 +2420,13 @@ void NotationInteraction::applyPaletteElementToList(EngravingItem* element, mu::
                 startEditElement(frontSegment);
             }
         } else {
-            bool firstStaffOnly = isSystemTextLine(element) && !(modifiers & ControlModifier);
+            bool firstStaffOnly = isSystemTextLine(element) && !(modifiers & notation::ControlModifier);
             staff_idx_t targetStaff = firstStaffOnly ? 0 : cr1->staffIdx();
             EditSpanner::addSpanner(tx, score, spanner, targetStaff, startSegment, endSegment,
-                                    modifiers & ControlModifier);
+                                    modifiers & notation::ControlModifier);
         }
         if (spanner->hasVoiceAssignmentProperties()) {
-            spanner->setInitialTrackAndVoiceAssignment(cr1->track(), modifiers & ControlModifier);
+            spanner->setInitialTrackAndVoiceAssignment(cr1->track(), modifiers & notation::ControlModifier);
         } else if (spanner->isVoiceSpecific()) {
             spanner->setTrack(cr1->track());
         }
@@ -2463,7 +2472,7 @@ void NotationInteraction::applyPaletteElementToList(EngravingItem* element, mu::
 }
 
 void NotationInteraction::applyPaletteElementToRange(EngravingItem* element, mu::engraving::Score* score,
-                                                     const mu::engraving::Selection& sel, engraving::KeyboardModifiers modifiers)
+                                                     const mu::engraving::Selection& sel, notation::KeyboardModifiers modifiers)
 {
     engraving::Transaction& tx = score->transactionManager()->currentOrDummyTransaction();
     const ElementType elementType = element->type();
@@ -2499,7 +2508,7 @@ void NotationInteraction::applyPaletteElementToRange(EngravingItem* element, mu:
             m2 = m2->nextMeasureMM();
         }
         // Clefs always apply to every selected staff, key and time signatures only when added locally
-        const bool applyToEachStaff = element->isClef() || (modifiers & ControlModifier);
+        const bool applyToEachStaff = element->isClef() || (modifiers & notation::ControlModifier);
         staff_idx_t staffIdx1 = sel.staffStart();
         staff_idx_t staffIdx2 = applyToEachStaff ? sel.staffEnd() : staffIdx1 + 1;
         for (staff_idx_t i = staffIdx1; i < staffIdx2; ++i) {
@@ -2584,16 +2593,16 @@ void NotationInteraction::applyPaletteElementToRange(EngravingItem* element, mu:
     if (element->isSLine() && elementType != ElementType::GLISSANDO) {
         Segment* startSegment = sel.startSegment();
         Segment* endSegment = sel.endSegment();
-        bool firstStaffOnly = isSystemTextLine(element) && !(modifiers & ControlModifier);
+        bool firstStaffOnly = isSystemTextLine(element) && !(modifiers & notation::ControlModifier);
         staff_idx_t startStaff = firstStaffOnly ? 0 : sel.staffStart();
         staff_idx_t endStaff   = firstStaffOnly ? 1 : sel.staffEnd();
         for (staff_idx_t i = startStaff; i < endStaff; ++i) {
             Spanner* spanner = toSpanner(element->clone());
             spanner->setScore(score);
             spanner->styleChanged();
-            EditSpanner::addSpanner(tx, score, spanner, i, startSegment, endSegment, modifiers & ControlModifier);
+            EditSpanner::addSpanner(tx, score, spanner, i, startSegment, endSegment, modifiers & notation::ControlModifier);
             if (spanner->hasVoiceAssignmentProperties()) {
-                spanner->setInitialTrackAndVoiceAssignment(staff2track(i), modifiers & ControlModifier);
+                spanner->setInitialTrackAndVoiceAssignment(staff2track(i), modifiers & notation::ControlModifier);
             }
             selectAndStartEditIfNeeded(spanner);
         }
@@ -2724,7 +2733,7 @@ void NotationInteraction::applyPaletteElementToRange(EngravingItem* element, mu:
 
 //! NOTE Copied from Palette applyDrop
 void NotationInteraction::applyDropPaletteElement(mu::engraving::Score* score, mu::engraving::EngravingItem* target,
-                                                  mu::engraving::EngravingItem* e, engraving::KeyboardModifiers modifiers,
+                                                  mu::engraving::EngravingItem* e, notation::KeyboardModifiers modifiers,
                                                   track_idx_t track)
 {
     if (!target) {
@@ -2772,7 +2781,7 @@ void NotationInteraction::applyDropPaletteElement(mu::engraving::Score* score, m
         if (el && el->hasVoiceAssignmentProperties()) {
             // If target has voice assignment properties, dropped element takes those and discards the default
             if (!target->hasVoiceAssignmentProperties()) {
-                el->setInitialTrackAndVoiceAssignment(target->track(), modifiers & ControlModifier);
+                el->setInitialTrackAndVoiceAssignment(target->track(), modifiers & notation::ControlModifier);
             }
         }
 
@@ -2964,7 +2973,7 @@ EngravingItem* NotationInteraction::dropTarget(mu::engraving::EditData& ed) cons
     return nullptr;
 }
 
-bool NotationInteraction::prepareDropStandardElement(const PointF& pos, engraving::KeyboardModifiers modifiers)
+bool NotationInteraction::prepareDropStandardElement(const PointF& pos, notation::KeyboardModifiers modifiers)
 {
     IF_ASSERT_FAILED(m_dropData.elementDropData.has_value()) {
         return false;
@@ -3065,7 +3074,7 @@ bool NotationInteraction::prepareDropMeasureBaseAnchorElement(const PointF& pos)
     case ElementType::KEYSIG:
     case ElementType::TIMESIG: {
         // If ctrl is pressed, break and target a specific staff
-        if (edd.ed.modifiers & ControlModifier) {
+        if (edd.ed.modifiers & notation::ControlModifier) {
             break;
         }
     }
@@ -3118,7 +3127,7 @@ bool NotationInteraction::prepareDropMeasureBaseAnchorElement(const PointF& pos)
 }
 
 std::vector<RectF> NotationInteraction::dropHighlightRects(const EngravingItem* dropElem, const EngravingItem* targetElem,
-                                                           engraving::KeyboardModifiers modifiers) const
+                                                           notation::KeyboardModifiers modifiers) const
 {
     const MeasureBase* targetMeasureBase = targetElem->findMeasureBase();
     if (!targetMeasureBase) {
@@ -3149,7 +3158,7 @@ std::vector<RectF> NotationInteraction::dropHighlightRects(const EngravingItem* 
     case ElementType::GRADUAL_TEMPO_CHANGE:
     case ElementType::KEYSIG:
     case ElementType::TIMESIG:
-        if (modifiers & ControlModifier) {
+        if (modifiers & notation::ControlModifier) {
             return { staffRect };
         }
         return { targetMeasureBase->canvasBoundingRect() };
@@ -3240,7 +3249,7 @@ bool NotationInteraction::prepareDropTimeAnchorElement(const PointF& pos)
 
     if (measure && seg->element(track)) {
         mu::engraving::System* s = measure->system();
-        qreal y = s->staff(staffIdx)->y() + s->pos().y() + s->page()->pos().y();
+        double y = s->staff(staffIdx)->y() + s->pos().y() + s->page()->pos().y();
         PointF anchor(seg->canvasBoundingRect().x(), y);
         setAnchorLines({ LineF(pos, anchor) });
         setDropRects(dropHighlightRects(edd.ed.dropElement, seg->element(track), edd.ed.modifiers));
@@ -3389,7 +3398,7 @@ double NotationInteraction::gridRaster(const EngravingItem* item, muse::Orientat
 
 double NotationInteraction::currentScaling(Painter* painter) const
 {
-    qreal guiScaling = contextConfiguration()->guiScaling();
+    double guiScaling = contextConfiguration()->guiScaling();
     return painter->worldTransform().m11() / guiScaling;
 }
 
@@ -3537,7 +3546,7 @@ void NotationInteraction::drawAnchorLines(Painter* painter)
         painter->setPen(pen);
         painter->drawLine(anchor);
 
-        qreal d = 4.0 / currentScaling(painter);
+        double d = 4.0 / currentScaling(painter);
         RectF rect(-d, -d, 2 * d, 2 * d);
 
         painter->setBrush(Brush(dropAnchorColor));
@@ -3567,7 +3576,7 @@ void NotationInteraction::drawSelectionRange(muse::draw::Painter* painter)
 
     painter->setBrush(BrushStyle::NoBrush);
 
-    Color selectionColor = configuration()->selectionColor();
+    Color selectionColor = notationViewConfiguration()->selectionColor();
     double penWidth = 3.0 / currentScaling(painter);
     double minPenWidth = 0.20 * m_selection->range()->measureBaseRange().startMeasureBase->spatium();
     penWidth = std::max(penWidth, minPenWidth);
@@ -3617,9 +3626,9 @@ void NotationInteraction::drawGripPoints(muse::draw::Painter* painter, const eng
     m_editData.grips = gripsCount;
     m_editData.grip.resize(m_editData.grips);
 
-    constexpr qreal DEFAULT_GRIP_SIZE = 8;
-    qreal scaling = currentScaling(painter);
-    qreal gripSize = DEFAULT_GRIP_SIZE / scaling;
+    constexpr double DEFAULT_GRIP_SIZE = 8;
+    double scaling = currentScaling(painter);
+    double gripSize = DEFAULT_GRIP_SIZE / scaling;
     RectF newRect(-gripSize / 2, -gripSize / 2, gripSize, gripSize);
 
     const EngravingItem* page = editedElement->findAncestor(ElementType::PAGE);
@@ -3649,7 +3658,7 @@ void NotationInteraction::drawDrop(muse::draw::Painter* painter)
 
         for (const RectF& rect : edd.dropRects) {
             if (rect.isValid()) {
-                painter->fillRect(rect, configuration()->dropRectColor());
+                painter->fillRect(rect, notationViewConfiguration()->dropRectColor());
             }
         }
     }
@@ -3657,7 +3666,7 @@ void NotationInteraction::drawDrop(muse::draw::Painter* painter)
     if (m_dropData.rangeDropData.has_value()) {
         const RangeDropData& rdd = m_dropData.rangeDropData.value();
 
-        Color selectionColor = configuration()->selectionColor();
+        Color selectionColor = notationViewConfiguration()->selectionColor();
         double penWidth = 3.0 / currentScaling(painter);
         double minPenWidth = 0.20 * score()->style().spatium();
         penWidth = std::max(penWidth, minPenWidth);
@@ -3744,13 +3753,13 @@ void NotationInteraction::swapChordRest(MoveDirection direction)
     if (!cr) {
         return;
     }
-    QList<ChordRest*> crl;
+    std::vector<ChordRest*> crl;
     if (cr->links()) {
         for (auto* l : *cr->links()) {
-            crl.append(toChordRest(l));
+            crl.push_back(toChordRest(l));
         }
     } else {
-        crl.append(cr);
+        crl.push_back(cr);
     }
     startEdit(TranslatableString("undoableAction", "Move chord/rest"));
     for (ChordRest* cr1 : crl) {
@@ -3966,7 +3975,7 @@ void NotationInteraction::nudgeAnchors(MoveDirection d)
     }
 
     const EngravingItem* element = m_editData.element;
-    const bool quickly = m_editData.modifiers & ControlModifier;
+    const bool quickly = m_editData.modifiers & notation::ControlModifier;
     const double hRaster = gridRaster(element, muse::Orientation::Horizontal);
     const double vRaster = gridRaster(element, muse::Orientation::Vertical);
 
@@ -4148,7 +4157,6 @@ void NotationInteraction::startEditText(EngravingItem* element, const PointF& cu
     m_editData.startMove = bindCursorPosToText(cursorPos, m_editData.element);
 
     m_editData.element->startEdit(m_editData);
-    startTextCursorBlinkTimer();
 
     m_isEditingElementChanged.notify();
     notifyAboutTextEditingStarted();
@@ -4239,7 +4247,7 @@ bool NotationInteraction::handleKeyPress(const EditKeyInput& input)
         rollback();
     }
 
-    if (input.modifiers & AltModifier) {
+    if (input.modifiers & notation::AltModifier) {
         return false;
     }
 
@@ -4349,8 +4357,6 @@ void NotationInteraction::endEditText()
         return;
     }
 
-    stopTextCursorBlinkTimer();
-
     TextBase* editedElement = toTextBase(m_editData.element);
     doEndEditElement();
 
@@ -4364,7 +4370,6 @@ void NotationInteraction::endEditText()
 void NotationInteraction::blinkTextCursor()
 {
     if (!isTextEditingStarted()) {
-        stopTextCursorBlinkTimer();
         return;
     }
 
@@ -4384,22 +4389,21 @@ void NotationInteraction::blinkTextCursor()
     }
 }
 
-void NotationInteraction::startTextCursorBlinkTimer()
+bool NotationInteraction::isTextCursorBlinking() const
 {
-    const int cursorFlashTime = QApplication::cursorFlashTime() / 2;
-    if (cursorFlashTime > 0) {
-        m_textCursorBlinkTimer.start(cursorFlashTime);
-    } else {
-        // text cursor flashing is disabled
-        stopTextCursorBlinkTimer();
+    if (!isTextEditingStarted()) {
+        return false;
     }
+
+    const TextBase* editedElement = editedText();
+    const TextCursor* cursor = editedElement ? editedElement->cursor() : nullptr;
+
+    return cursor && !cursor->hasSelection();
 }
 
-void NotationInteraction::stopTextCursorBlinkTimer()
+muse::async::Notification NotationInteraction::textCursorBlinkingChanged() const
 {
-    if (m_textCursorBlinkTimer.isActive()) {
-        m_textCursorBlinkTimer.stop();
-    }
+    return m_textCursorBlinkingChanged;
 }
 
 void NotationInteraction::onTextEditingChanged()
@@ -4425,13 +4429,9 @@ void NotationInteraction::updateTextCursorVisibility()
     // Whenever the cursor moves, we update its visibility.
     // If it has to be visible, we display it immediately
     // regardless of the blinking, and restart the blinking.
-    bool showCursor = !cursor->hasSelection();
-    cursor->setVisible(showCursor);
-    if (showCursor) {
-        startTextCursorBlinkTimer();
-    } else {
-        stopTextCursorBlinkTimer();
-    }
+    cursor->setVisible(!cursor->hasSelection());
+
+    m_textCursorBlinkingChanged.notify();
 }
 
 void NotationInteraction::changeTextCursorPosition(const PointF& newCursorPos)
@@ -4445,7 +4445,7 @@ void NotationInteraction::changeTextCursorPosition(const PointF& newCursorPos)
     mu::engraving::TextBase* textEl = mu::engraving::toTextBase(m_editData.element);
 
     textEl->mousePress(m_editData);
-    if (m_editData.buttons == engraving::MiddleButton) {
+    if (m_editData.buttons == notation::MiddleButton) {
         textEl->paste(clipboard()->text());
     }
 
@@ -4527,7 +4527,7 @@ static int findGrip(const std::vector<muse::RectF>& grips, const muse::PointF& c
     if (grips.empty()) {
         return -1;
     }
-    qreal align = grips[0].width() / 2;
+    double align = grips[0].width() / 2;
     for (size_t i = 0; i < grips.size(); ++i) {
         if (grips[i].adjusted(-align, -align, align, align).contains(canvasPos)) {
             return static_cast<int>(i);
@@ -4676,7 +4676,7 @@ bool NotationInteraction::isEditAllowed(const EditKeyInput& input)
         return true;
     }
 
-    if (input.modifiers & AltModifier) {
+    if (input.modifiers & notation::AltModifier) {
         return false;
     }
 
@@ -4684,27 +4684,26 @@ bool NotationInteraction::isEditAllowed(const EditKeyInput& input)
         return false;
     }
 
-    static QSet<int> navigationKeys = {
+    static const std::unordered_set<int> navigationKeys = {
         Key_Left,
         Key_Right,
         Key_Up,
         Key_Down
     };
 
-    if (editData.element->hasGrips()) {
-        navigationKeys += { Key_Tab, Key_Backtab };
+    if (muse::contains(navigationKeys, input.key)) {
+        return true;
     }
 
-    return navigationKeys.contains(input.key);
+    if (editData.element->hasGrips()) {
+        return input.key == Key_Tab || input.key == Key_Backtab;
+    }
+
+    return false;
 }
 
 bool NotationInteraction::editElement(const EditKeyInput& input)
 {
-#if 0
-    static int index = 0;
-    LOGDA() << "[" << ++index << "] " << QKeySequence(event->keyCombination()).toString();
-#endif
-
     if (!m_editData.element) {
         return false;
     }
@@ -4819,7 +4818,7 @@ void NotationInteraction::moveElementAnchors(const EditKeyInput& input)
 
     startEdit(TranslatableString("undoableAction", "Move element anchors"));
 
-    MoveElementAnchors::moveElementAnchors(element, KeyboardKey(input.key), KeyboardModifier(int(input.modifiers)));
+    MoveElementAnchors::moveElementAnchors(element, notation::KeyboardKey(input.key), KeyboardModifier(int(input.modifiers)));
 
     apply();
 
@@ -5245,9 +5244,9 @@ void NotationInteraction::pasteIntoTextEdit()
         return;
     }
 
-    QString clipboardText = clipboard()->text().toQString();
-    QString textForPaste = clipboardText;
-    if ((!clipboardText.startsWith('<') || !clipboardText.contains('>')) && m_editData.element->isLyrics()) {
+    const String clipboardText = clipboard()->text();
+    String textForPaste = clipboardText;
+    if ((!clipboardText.startsWith(u'<') || !clipboardText.contains(u'>')) && m_editData.element->isLyrics()) {
         textForPaste = extractSyllable(clipboardText);
     }
 
@@ -5258,16 +5257,17 @@ void NotationInteraction::pasteIntoTextEdit()
         return;
     }
 
-    if (textForPaste.endsWith('-')) {
+    if (textForPaste.endsWith(u'-')) {
         navigateToNextSyllable();
-    } else if (textForPaste.endsWith('_')) {
+    } else if (textForPaste.endsWith(u'_')) {
         addMelisma();
     } else {
         navigateToLyrics(false, false, false);
     }
 
-    const QString textForNextPaste = clipboardText.remove(0, clipboardText.indexOf(textForPaste) + textForPaste.size());
-    clipboard()->setText(String::fromQString(textForNextPaste));
+    String textForNextPaste = clipboardText;
+    textForNextPaste.remove(0, clipboardText.indexOf(textForPaste) + textForPaste.size());
+    clipboard()->setText(textForNextPaste);
 }
 
 void NotationInteraction::swapSelection()
@@ -5466,6 +5466,24 @@ void NotationInteraction::addHairpinsToSelection(HairpinType type)
 
     if (!noteInput()->isNoteInputMode() && hairpins.size() == 1) {
         mu::engraving::LineSegment* segment = hairpins.front()->frontSegment();
+        select({ segment });
+        startEditGrip(segment, mu::engraving::Grip::END);
+    }
+}
+
+void NotationInteraction::addBoxLineToSelection()
+{
+    if (selection()->isNone()) {
+        return;
+    }
+
+    std::vector<mu::engraving::BoxLine*> boxLines;
+    transaction(TranslatableString("undoableAction", "Add box"), [&](Transaction& tx) {
+        boxLines = EditBoxLine::addBoxLines(tx, score());
+    });
+
+    if (!noteInput()->isNoteInputMode() && boxLines.size() == 1 && !boxLines.front()->segmentsEmpty()) {
+        mu::engraving::LineSegment* segment = boxLines.front()->frontSegment();
         select({ segment });
         startEditGrip(segment, mu::engraving::Grip::END);
     }
@@ -6228,7 +6246,7 @@ bool NotationInteraction::canAddTextToItem(TextStyleType type, const EngravingIt
     return true;
 }
 
-void NotationInteraction::addTextToItem(TextStyleType type, EngravingItem* item)
+void NotationInteraction::addTextToItem(TextStyleType type, EngravingItem* item, std::optional<PlacementV> placement)
 {
     if (!scoreHasMeasure()) {
         LOGE() << "Need to create measure";
@@ -6246,7 +6264,7 @@ void NotationInteraction::addTextToItem(TextStyleType type, EngravingItem* item)
         return;
     }
 
-    doAddText(type, item);
+    doAddText(type, item, nullptr, placement);
 }
 
 void NotationInteraction::addInstrumentChangeToItem(EngravingItem* item)
@@ -6256,14 +6274,15 @@ void NotationInteraction::addInstrumentChangeToItem(EngravingItem* item)
     });
 }
 
-void NotationInteraction::doAddText(TextStyleType type, EngravingItem* item, const InstrumentTemplate* instrument)
+void NotationInteraction::doAddText(TextStyleType type, EngravingItem* item, const InstrumentTemplate* instrument,
+                                    std::optional<PlacementV> placement)
 {
     if (m_noteInput->isNoteInputMode()) {
         m_noteInput->endNoteInput();
     }
 
     startEdit(TranslatableString("undoableAction", "Add text"));
-    mu::engraving::TextBase* text = score()->addText(type, item);
+    mu::engraving::TextBase* text = score()->addText(type, item, placement);
 
     if (!text) {
         rollback();
@@ -6363,7 +6382,7 @@ void NotationInteraction::addFiguredBass()
     }
 }
 
-void NotationInteraction::addStretch(qreal value)
+void NotationInteraction::addStretch(double value)
 {
     TranslatableString name = value >= 0
                               ? TranslatableString("undoableAction", "Increase layout stretch")
@@ -7229,6 +7248,215 @@ void NotationInteraction::navigateToFiguredBass(const Fraction& ticks)
     showItem(fbNew);
 }
 
+static bool isMultiVoiceChord(const Chord* chord)
+{
+    const Measure* measure = chord ? chord->measure() : nullptr;
+    IF_ASSERT_FAILED(measure) {
+        return false;
+    }
+    return measure->hasVoices(chord->staffIdx(), chord->tick(), chord->actualTicks());
+}
+
+static bool shouldPreservePlacement(const TextBase* text)
+{
+    IF_ASSERT_FAILED(text) {
+        return false;
+    }
+    // for these types - the near text must have the same placement as the item we're navigating from
+    static const std::unordered_set<mu::engraving::TextStyleType> PRESERVE_PLACEMENT_TYPES {
+        TextStyleType::STICKING,
+        TextStyleType::FINGERING,
+        TextStyleType::RH_GUITAR_FINGERING,
+        TextStyleType::STRING_NUMBER,
+    };
+    return muse::contains(PRESERVE_PLACEMENT_TYPES, text->textStyleType());
+}
+
+// is item a TextBase with the same type, style, and placement as origText?
+static bool isMatchingText(const EngravingItem* item, const TextBase* origText)
+{
+    IF_ASSERT_FAILED(item && origText) {
+        return false;
+    }
+    if (item->type() != origText->type()) {
+        return false;
+    }
+    const TextBase* itemText = mu::engraving::toTextBase(item);
+    const bool matchingStyle = itemText->textStyleType() == origText->textStyleType();
+    const bool matchingPlacement = itemText->placement() == origText->placement();
+    return matchingStyle && (matchingPlacement || !shouldPreservePlacement(origText));
+}
+
+// Return whether text at note can have the same above/below placement as origText. For multi-voice
+// fingerings, the chord's automatic side must match, or the note must already have matching text...
+static bool canMatchPlacement(const Note* note, const TextBase* origText)
+{
+    IF_ASSERT_FAILED(note && origText) {
+        return false;
+    }
+
+    const Chord* chord = note->chord();
+    if (!shouldPreservePlacement(origText) || !origText->isFingering() || !isMultiVoiceChord(chord)) {
+        return true;
+    }
+
+    // only visit notes whose fingering is drawn on the same side as origText
+    const PlacementV chordPlacement = chord->up() ? PlacementV::ABOVE : PlacementV::BELOW;
+    if (chordPlacement == origText->placement()) {
+        return true;
+    }
+
+    for (const EngravingItem* item : note->el()) {
+        if (isMatchingText(item, origText)) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+static std::vector<Note*> notesInTextNavigationOrder(Chord* chord, bool back)
+{
+    IF_ASSERT_FAILED(chord) {
+        return {};
+    }
+
+    std::vector<Chord*> chords = chord->allGraceChordsOfMainChord();
+    if (back) {
+        std::reverse(chords.begin(), chords.end());
+    }
+
+    std::vector<Note*> result;
+    for (const Chord* groupChord : chords) {
+        std::vector<Note*> notes = groupChord->notes();
+        if (!back) {
+            std::reverse(notes.begin(), notes.end());
+        }
+
+        result.insert(result.end(), notes.begin(), notes.end());
+    }
+
+    return result;
+}
+
+static Note* findNoteInChord(Chord* chord, const TextBase* origText, bool back)
+{
+    for (Note* candidate : notesInTextNavigationOrder(chord, back)) {
+        if (canMatchPlacement(candidate, origText)) {
+            return candidate;
+        }
+    }
+
+    return nullptr;
+}
+
+// go to next/prev note in same chord, or go to next/prev chord, which may be in another voice
+static Note* findNearNote(Note* origNote, const TextBase* origText, bool back)
+{
+    Chord* chord = origNote->chord();
+
+    // first, try going to prev/next note in the current chord, or in the same group of grace chords
+    bool afterOrigNote = false;
+    for (Note* candidate : notesInTextNavigationOrder(chord, back)) {
+        if (candidate == origNote) {
+            afterOrigNote = true;
+            continue;
+        }
+        if (afterOrigNote && canMatchPlacement(candidate, origText)) {
+            return candidate;
+        }
+    }
+
+    Segment* segment = chord->segment();
+    if (!segment) {
+        LOGD("navigateToNearText: no segment");
+        return nullptr;
+    }
+
+    const int minTrack = static_cast<int>(trackZeroVoice(origText->track()));
+    const int maxTrack = minTrack + VOICES - 1;
+    const int inc = back ? -1 : 1;
+    const int eTrack = back ? minTrack : maxTrack;
+
+    // next, try going to prev/next chord in another voice
+    for (int track = static_cast<int>(origText->track()) + inc; back ? (track >= eTrack) : (track <= eTrack); track += inc) {
+        EngravingItem* e = segment->element(track);
+        if (!e || !e->isChord()) {
+            continue;
+        }
+        if (Note* note = findNoteInChord(toChord(e), origText, back)) {
+            return note;
+        }
+    }
+
+    // finally, try going to chord in prev/next segments
+    const int sTrack = back ? maxTrack : minTrack;
+    Segment* seg = back ? segment->prev1(SegmentType::ChordRest) : segment->next1(SegmentType::ChordRest);
+    while (seg) {
+        for (int track = sTrack; back ? (track >= eTrack) : (track <= eTrack); track += inc) {
+            EngravingItem* e = seg->element(track);
+            if (!e || !e->isChord()) {
+                continue;
+            }
+            if (Note* note = findNoteInChord(toChord(e), origText, back)) {
+                return note;
+            }
+        }
+
+        seg = back ? seg->prev1(SegmentType::ChordRest) : seg->next1(SegmentType::ChordRest);
+    }
+
+    return nullptr;
+}
+
+static EngravingItem* findNearItem(Segment* origSegment, const TextBase* origText, bool back)
+{
+    const int minTrack = static_cast<int>(trackZeroVoice(origText->track()));
+    const int maxTrack = minTrack + VOICES - 1;
+    const mu::engraving::staff_idx_t staffIdx = origText->staffIdx();
+
+    // go to first segment with a chord or an existing text
+    Segment* seg = back ? origSegment->prev1(SegmentType::ChordRest) : origSegment->next1(SegmentType::ChordRest);
+    while (seg) {
+        for (int track = minTrack; track <= maxTrack; ++track) {
+            EngravingItem* e = seg->element(track);
+            if (e && e->isChord()) {
+                return e;
+            }
+        }
+
+        // this segment only contains rests, check for existing text
+        for (EngravingItem* e : seg->annotations()) {
+            if (e->staffIdx() == staffIdx && isMatchingText(e, origText)) {
+                return seg->firstElement(staffIdx);
+            }
+        }
+
+        seg = back ? seg->prev1(SegmentType::ChordRest) : seg->next1(SegmentType::ChordRest);
+    }
+
+    return nullptr;
+}
+
+static TextBase* findMatchingText(EngravingItem* target, const TextBase* origText)
+{
+    if (target->isNote()) {
+        for (EngravingItem* item : toNote(target)->el()) {
+            if (isMatchingText(item, origText)) {
+                return toTextBase(item);
+            }
+        }
+    } else if (target->isChordRest()) {
+        for (EngravingItem* item : toChordRest(target)->segment()->annotations()) {
+            if (item->staffIdx() == origText->staffIdx() && isMatchingText(item, origText)) {
+                return toTextBase(item);
+            }
+        }
+    }
+
+    return nullptr;
+}
+
 //! NOTE: Copied from ScoreView::textTab
 void NotationInteraction::navigateToNearText(MoveDirection direction)
 {
@@ -7243,195 +7471,45 @@ void NotationInteraction::navigateToNearText(MoveDirection direction)
         return;
     }
 
-    TextBase* ot = mu::engraving::toTextBase(oe);
-    mu::engraving::TextStyleType textStyleType = ot->textStyleType();
-    ElementType type = ot->type();
-    mu::engraving::staff_idx_t staffIdx = ot->staffIdx();
-    bool back = direction == MoveDirection::Left;
-    int minTrack = static_cast<int>(trackZeroVoice(oe->track()));
-    int maxTrack = minTrack + VOICES - 1;
+    const TextBase* ot = mu::engraving::toTextBase(oe);
+    const bool back = direction == MoveDirection::Left;
 
-    mu::engraving::EngravingItem* el = nullptr;
-
+    EngravingItem* target = nullptr;
     if (op->isNote()) {
-        // go to next/prev note in same chord, or go to next/prev chord, which may be in another voice
-        Note* origNote = toNote(op);
-        Chord* ch = origNote->chord();
-        const std::vector<Note*>& notes = ch->notes();
-
-        // first, try going to prev/next note in the current chord
-        if (origNote != (back ? notes.back() : notes.front())) {
-            auto it = std::find(notes.begin(), notes.end(), origNote);
-            if (it != notes.end()) {
-                el = back ? *std::next(it) : *std::prev(it);
-            }
-        }
-
-        // next, try going to next/prev grace note chord in the same group as the current
-        const std::vector<Chord*> chordList = ch->allGraceChordsOfMainChord();
-
-        if (!el && ch != (back ? chordList.front() : chordList.back())) {
-            auto it = std::find(chordList.begin(), chordList.end(), ch);
-            if (it != chordList.end()) {
-                if (back) {
-                    const Chord* targetChord = *std::prev(it);
-                    el = targetChord->notes().front();
-                } else {
-                    const Chord* targetChord = *std::next(it);
-                    el = targetChord->notes().back();
-                }
-            }
-        }
-
-        // next, try going to prev/next chord in another voice
-        if (!el) {
-            Segment* seg = ch->segment();
-            if (!seg) {
-                LOGD("navigateToNearText: no segment");
-                return;
-            }
-            int inc = back ? -1 : 1;
-            int sTrack =  int(oe->track()) + inc;
-            int eTrack = back ? minTrack : maxTrack;
-            for (int track = sTrack; back ? (track >= eTrack) : (track <= eTrack); track += inc) {
-                EngravingItem* e = seg->element(track);
-                if (e && e->isChord()) {
-                    const std::vector<Chord*> targetChordList = toChord(e)->allGraceChordsOfMainChord();
-                    if (back) {
-                        Chord* targetChord = targetChordList.back();
-                        el = targetChord->notes().front();
-                    } else {
-                        Chord* targetChord = targetChordList.front();
-                        el = targetChord->notes().back();
-                    }
-                    break;
-                }
-            }
-        }
-
-        // finally, try going to chord in prev/next segments
-        if (!el) {
-            Segment* seg = ch->segment();
-            seg = back ? seg->prev1(SegmentType::ChordRest) : seg->next1(SegmentType::ChordRest);
-            int sTrack = back ? maxTrack : minTrack;
-            int eTrack = back ? minTrack : maxTrack;
-            int inc = back ? -1 : 1;
-            while (seg) {
-                for (int track = sTrack; back ? (track >= eTrack) : (track <= eTrack); track += inc) {
-                    EngravingItem* e = seg->element(track);
-                    if (e && e->isChord()) {
-                        const std::vector<Chord*> targetChordList = toChord(e)->allGraceChordsOfMainChord();
-                        if (back) {
-                            Chord* targetChord = targetChordList.back();
-                            el = targetChord->notes().front();
-                        } else {
-                            Chord* targetChord = targetChordList.front();
-                            el = targetChord->notes().back();
-                        }
-                        break;
-                    }
-                }
-
-                if (el) {
-                    break;
-                }
-
-                seg = back ? seg->prev1(SegmentType::ChordRest) : seg->next1(SegmentType::ChordRest);
-            }
-        }
-    } else if (op->isSegment()) {
-        Segment* seg = toSegment(op);
-        seg = back ? seg->prev1(SegmentType::ChordRest) : seg->next1(SegmentType::ChordRest);
-
-        // go to first segment with a chord or an existing text
-        while (seg) {
-            for (int track = minTrack; track <= maxTrack; ++track) {
-                EngravingItem* e = seg->element(track);
-                if (e && e->isChord()) {
-                    el = e;
-                    break;
-                }
-            }
-            if (el) {
-                break;
-            }
-
-            // this segment only contains rests, check for existing text
-            for (EngravingItem* e : seg->annotations()) {
-                if (e->staffIdx() != staffIdx || e->type() != type) {
-                    continue;
-                }
-                TextBase* nt = mu::engraving::toTextBase(e);
-                if (nt->textStyleType() == textStyleType) {
-                    el = seg->firstElement(staffIdx);
-                    break;
-                }
-            }
-            if (el) {
-                break;
-            }
-
-            seg = back ? seg->prev1(SegmentType::ChordRest) : seg->next1(SegmentType::ChordRest);
-        }
+        target = findNearNote(toNote(op), ot, back);
+    } else {
+        target = findNearItem(toSegment(op), ot, back);
     }
 
-    if (!el) {
+    if (!target) {
         return;
     }
 
-    // get existing text to edit
-    EngravingItem* textEl = nullptr;
-    if (op->isNote()) {
-        if (!el->isNote()) {
-            LOGD("navigateToNearText: new element is not Note.");
-            return;
-        }
-        // check element list of new note
-        for (mu::engraving::EngravingItem* e : toNote(el)->el()) {
-            if (e->type() != type) {
-                continue;
-            }
-            TextBase* nt = mu::engraving::toTextBase(e);
-            if (nt->textStyleType() == textStyleType) {
-                textEl = e;
-                break;
-            }
-        }
-    } else if (op->isSegment()) {
-        if (!el->isChordRest()) {
-            LOGD("navigateToNearText: new element is not ChordRest.");
-            return;
-        }
-        // check annotation list of new segment
-        mu::engraving::Segment* ns = toChordRest(el)->segment();
-        for (mu::engraving::EngravingItem* e : ns->annotations()) {
-            if (e->staffIdx() != staffIdx || e->type() != type) {
-                continue;
-            }
-            TextBase* nt = mu::engraving::toTextBase(e);
-            if (nt->textStyleType() == textStyleType) {
-                textEl = e;
-                break;
-            }
-        }
+    TextBase* existingText = findMatchingText(target, ot);
+
+    //! NOTE: see Fingering::calculateDefaultPlacement...
+    const bool voiceDependentPlacement = ot->isFingering() && target->isNote() && isMultiVoiceChord(toNote(target)->chord());
+
+    std::optional<PlacementV> newPlacement;
+    if (shouldPreservePlacement(ot) && !voiceDependentPlacement) {
+        newPlacement = ot->placement();
     }
+
+    // ot may be deleted when editing ends, so read what we need first
+    const ElementType type = ot->type();
+    const mu::engraving::TextStyleType textStyleType = ot->textStyleType();
 
     doEndEditElement();
 
-    if (textEl) {
-        // edit existing text
-        TextBase* text = toTextBase(textEl);
-
-        if (text) {
-            startEditText(text);
-            text->selectAll();
-            showItem(text);
-        }
+    if (existingText) {
+        startEditText(existingText);
+        existingText->selectAll();
+        showItem(existingText);
     } else {
         // add new text if no existing element to edit
         // TODO: for tempo text, would be better to create empty tempo element
         if (type != ElementType::TEMPO_TEXT) {
-            addTextToItem(textStyleType, el);
+            addTextToItem(textStyleType, target, newPlacement);
         }
     }
 }
@@ -7909,7 +7987,7 @@ void NotationInteraction::showItem(const mu::engraving::EngravingItem* el, int s
     RectF sysRect = mRect;
 
     double _spatium    = score()->style().spatium();
-    const qreal border = _spatium * 3;
+    const double border = _spatium * 3;
     RectF showRect;
     const SysStaff* staff = staffIndex >= 0 ? sys->staff(staffIndex) : nullptr;
     if (!staff) {

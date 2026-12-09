@@ -51,29 +51,60 @@ target_sources(notation PRIVATE
     iinstrumentsrepository.h
     inotationcommandscontroller.h
     inotationviewcontroller.h
+    iselectinstrumentscenario.h
 
     notationcommands.h
     notationcommandsenums.h
     notationtypes.h
-    viewtransform.cpp
-    viewtransform.h
     types/automationlane.h
     types/editinputtypes.h
     types/instrumentstypes.h
     types/mimedata.h
     types/loopboundaries.h
     types/noteinputtypes.h
-    types/outgoingdrag.h
     types/propertystyletypes.h
     types/scorecreateoptions.h
     types/staffparttypes.h
     types/stringtunings.h
     types/tempo.h
-    types/viewcursor.h
     types/viewmode.h
     types/zoomtype.h
 
-    view/iplatformuisettings.h
+    view/controls/continuouspanel.cpp
+    view/controls/continuouspanel.h
+    view/controls/icontinuouspanelcontrol.h
+    view/controls/iloopmarkercontrol.h
+    view/controls/inotationscenecontrol.h
+    view/controls/iplaybackcursorcontrol.h
+    view/controls/loopmarker.cpp
+    view/controls/loopmarker.h
+    view/controls/notationruler.cpp
+    view/controls/notationruler.h
+    view/controls/notationscenecontrolslot.h
+    view/controls/noteinputcursor.cpp
+    view/controls/noteinputcursor.h
+    view/controls/pendingtupletmarker.cpp
+    view/controls/pendingtupletmarker.h
+    view/controls/playbackcursor.cpp
+    view/controls/playbackcursor.h
+    view/elementpopuptypes.cpp
+    view/elementpopuptypes.h
+    view/inotationscene.h
+    view/inotationview.h
+    view/inotationviewconfiguration.h
+    view/inotationviewplayback.h
+    view/notationscenebase.cpp
+    view/notationscenebase.h
+    view/notationviewbase.cpp
+    view/notationviewbase.h
+    view/notationviewcontroller.cpp
+    view/notationviewcontroller.h
+    view/notationviewinputcontroller.cpp
+    view/notationviewinputcontroller.h
+    view/outgoingdrag.h
+    view/viewcursor.h
+    view/viewtransform.cpp
+    view/viewtransform.h
     view/viewtypes.h
 
     internal/excerptnotation.cpp
@@ -155,7 +186,7 @@ else()
     )
 endif()
 
-if(NOT OS_IS_WASM)
+if(NOT OS_IS_WASM AND MUSE_QT_SUPPORT)
     target_sources(notation PRIVATE
         internal/engravingfontscontroller.cpp
         internal/engravingfontscontroller.h
@@ -164,7 +195,6 @@ if(NOT OS_IS_WASM)
 endif()
 
 target_link_libraries(notation PRIVATE
-    Qt::Widgets # for QApplication::cursorFlashTime() in notationinteraction.cpp
     muse::draw
     engraving
 )
